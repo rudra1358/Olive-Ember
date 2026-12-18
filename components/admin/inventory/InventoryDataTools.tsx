@@ -29,7 +29,7 @@ export function InventoryDataTools({ mode }: { mode: "sample" | "clear" }) {
     <details className="mt-10 max-w-xl border border-line p-4 text-sm">
       <summary className="cursor-pointer font-semibold text-muted">Start over: delete all inventory data</summary>
       <p className="mt-3 leading-relaxed text-muted">
-        Removes every ingredient, recipe, sales entry, purchase and count. The menu and the public site are not touched. This can&rsquo;t be
+        Removes every ingredient, recipe, sales entry, purchase, count and remembered import match. The menu and the public site are not touched. This can&rsquo;t be
         undone.
       </p>
       <label htmlFor="clear-word" className="label mt-4">

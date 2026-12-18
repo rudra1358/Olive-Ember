@@ -4,17 +4,27 @@
 //   1. checks the owner is signed in (isAdmin),
 //   2. validates the input on the server (lib/inventory/validate.ts),
 //   3. changes ONE stored collection (lib/inventory/store.ts),
-//   4. refreshes the page so the new numbers (lib/inventory/calculations.ts) show.
+//   4. rebuilds the variance log if counts could now compare differently,
+//   5. refreshes the page so the new numbers (lib/inventory/calculations.ts) show.
 
 import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { isAdmin } from "@/lib/admin-guard";
 import { StoreError } from "@/lib/json-store";
+import { computeVarianceLog } from "@/lib/inventory/calculations";
 import { formatDate, todayIST } from "@/lib/inventory/dates";
 import { sampleInventory } from "@/lib/inventory/seed";
 import { loadDishes, loadInventory, replaceInventory, updateCollection } from "@/lib/inventory/store";
 import { emptyInventory, type Ingredient } from "@/lib/inventory/types";
-import { parseIngredient, parsePurchase, parseRecipe, parseSalesDay, type FieldErrors } from "@/lib/inventory/validate";
+import {
+  parseCounts,
+  parseImport,
+  parseIngredient,
+  parsePurchase,
+  parseRecipe,
+  parseSalesDay,
+  type FieldErrors,
+} from "@/lib/inventory/validate";
 import { slugify } from "@/lib/site-content";
 
 export type ActionResult =
@@ -26,6 +36,8 @@ export type ActionResult =
       signedOut?: boolean;
       /** deleteIngredient: what else would be removed, so the page can ask first. */
       confirm?: { dishes: string[]; purchases: number; counts: number };
+      /** importSales: days that already have sales and need a replace-or-skip decision. */
+      conflicts?: string[];
     };
 
 const SIGNED_OUT: ActionResult = {
@@ -46,6 +58,16 @@ function failed(err: unknown): ActionResult {
 async function load() {
   const [data, dishes] = await Promise.all([loadInventory(), loadDishes()]);
   return { data, dishes, today: todayIST() };
+}
+
+/**
+ * The variance log compares each closing count with what the sales, deliveries and recipes
+ * say. Any of those can change after a count (e.g. a day's sales imported later), so the
+ * whole log is rebuilt from the saved data after every such change.
+ */
+async function syncVarianceLog(): Promise<void> {
+  const data = await loadInventory();
+  await updateCollection("varianceLog", () => computeVarianceLog(data));
 }
 
 // ── Ingredients ──
@@ -83,6 +105,7 @@ export async function saveIngredient(input: unknown, editingId: string | null): 
       const created: Ingredient = { id, ...parsed.value, createdAt: new Date().toISOString() };
       return [...list, created];
     });
+    await syncVarianceLog();
     refresh();
     return { ok: true, id, message: existing ? `Saved ${parsed.value.name}.` : `Added ${parsed.value.name}.` };
   } catch (err) {
@@ -126,6 +149,7 @@ export async function deleteIngredient(id: string, confirmed: boolean): Promise<
     if (counts) await updateCollection("counts", (c) => c.filter((x) => x.ingredientId !== id));
     await updateCollection("varianceLog", (v) => v.filter((x) => x.ingredientId !== id));
     await updateCollection("ingredients", (list) => list.filter((i) => i.id !== id));
+    await syncVarianceLog();
     refresh();
     return { ok: true, message: `Deleted ${ing.name}.` };
   } catch (err) {
@@ -152,6 +176,7 @@ export async function saveRecipe(dishId: string, lines: unknown): Promise<Action
       else next[dishId] = parsed.value;
       return next;
     });
+    await syncVarianceLog();
     refresh();
     const name = dish?.name ?? dishId;
     return { ok: true, message: parsed.value.length ? `Saved the recipe for ${name}.` : `Removed the recipe for ${name}.` };
@@ -178,6 +203,7 @@ export async function saveSalesDay(input: unknown): Promise<ActionResult> {
       ...rows.filter((r) => !(r.date === date && r.source === "manual")),
       ...items.map((i) => ({ date, menuItemId: i.menuItemId, qty: i.qty, source: "manual" as const })),
     ]);
+    await syncVarianceLog();
     refresh();
     const total = items.reduce((s, i) => s + i.qty, 0);
     return { ok: true, message: `Saved ${total} servings for ${formatDate(date)}.` };
@@ -196,6 +222,7 @@ export async function addPurchase(input: unknown): Promise<ActionResult> {
     if (!parsed.ok) return { ok: false, error: FIX_FIELDS, errors: parsed.errors };
     const id = `pur-${randomUUID()}`;
     await updateCollection("purchases", (list) => [...list, { id, ...parsed.value, createdAt: new Date().toISOString() }]);
+    await syncVarianceLog();
     refresh();
     const ing = data.ingredients.find((i) => i.id === parsed.value.ingredientId);
     return { ok: true, id, message: `Recorded ${ing?.name ?? "the"} delivery.` };
@@ -212,8 +239,98 @@ export async function deletePurchase(id: string): Promise<ActionResult> {
       found = list.some((p) => p.id === id);
       return list.filter((p) => p.id !== id);
     });
+    await syncVarianceLog();
     refresh();
     return found ? { ok: true, message: "Purchase deleted." } : { ok: false, error: "That purchase was already deleted." };
+  } catch (err) {
+    return failed(err);
+  }
+}
+
+// ── Daily closing count ──
+
+/**
+ * Save one evening's closing count. Replaces any count already saved for that day for the
+ * same ingredients; an empty box removes that day's count for that ingredient.
+ */
+export async function saveCounts(input: unknown): Promise<ActionResult> {
+  if (!(await isAdmin())) return SIGNED_OUT;
+  try {
+    const { data, today } = await load();
+    const parsed = parseCounts(input, today, data.ingredients);
+    if (!parsed.ok) return { ok: false, error: FIX_FIELDS, errors: parsed.errors };
+    const { date, countedBy, entries } = parsed.value;
+    const touched = new Set(entries.map((e) => e.ingredientId));
+
+    await updateCollection("counts", (list) => [
+      ...list.filter((c) => !(c.date === date && touched.has(c.ingredientId))),
+      ...entries.flatMap((e) => (e.actualQty === null ? [] : [{ date, ingredientId: e.ingredientId, actualQty: e.actualQty, countedBy }])),
+    ]);
+    await syncVarianceLog();
+    refresh();
+    const n = entries.filter((e) => e.actualQty !== null).length;
+    return { ok: true, message: `Saved ${n} count${n === 1 ? "" : "s"} for ${formatDate(date)}.` };
+  } catch (err) {
+    return failed(err);
+  }
+}
+
+// ── Sales import ──
+
+/**
+ * Import day × dish totals worked out in the browser from a billing export. Days that already
+ * have sales must be listed in replaceDates (their sales from every source are removed first)
+ * or skipDates (the file's rows for them are dropped); otherwise nothing is saved and the
+ * days are returned as `conflicts`, so a second device can't silently double-count a day.
+ */
+export async function importSales(input: unknown): Promise<ActionResult> {
+  if (!(await isAdmin())) return SIGNED_OUT;
+  try {
+    const { data, dishes, today } = await load();
+    const parsed = parseImport(input, today, dishes);
+    if (!parsed.ok) return { ok: false, error: Object.values(parsed.errors)[0] ?? "The import isn't valid.", errors: parsed.errors };
+    const { rows, replaceDates, skipDates, aliases } = parsed.value;
+
+    const fileDates = new Set(rows.map((r) => r.date));
+    const existing = new Set(data.sales.filter((s) => fileDates.has(s.date)).map((s) => s.date));
+    const undecided = [...existing].filter((d) => !replaceDates.includes(d) && !skipDates.includes(d)).sort();
+    if (undecided.length) {
+      return { ok: false, error: "Some days already have sales. Choose Replace or Skip for each.", conflicts: undecided };
+    }
+
+    const replace = new Set(replaceDates.filter((d) => existing.has(d)));
+    const keep = rows.filter((r) => !skipDates.includes(r.date) || !existing.has(r.date));
+    await updateCollection("sales", (list) => [
+      ...list.filter((s) => !replace.has(s.date)),
+      ...keep.map((r) => ({ date: r.date, menuItemId: r.menuItemId, qty: r.qty, source: "csv" as const })),
+    ]);
+    if (Object.keys(aliases).length) await updateCollection("aliases", (a) => ({ ...a, ...aliases }));
+    await syncVarianceLog();
+    refresh();
+
+    const days = new Set(keep.map((r) => r.date)).size;
+    const servings = keep.reduce((s, r) => s + r.qty, 0);
+    const skipped = [...existing].filter((d) => skipDates.includes(d)).length;
+    return {
+      ok: true,
+      message: `Imported ${servings.toLocaleString("en-IN")} servings over ${days} day${days === 1 ? "" : "s"}${replace.size ? ` (${replace.size} replaced)` : ""}${skipped ? `, ${skipped} day${skipped === 1 ? "" : "s"} skipped` : ""}.`,
+    };
+  } catch (err) {
+    return failed(err);
+  }
+}
+
+/** Forget a remembered billing-name match (so the next import asks again). */
+export async function forgetAlias(name: string): Promise<ActionResult> {
+  if (!(await isAdmin())) return SIGNED_OUT;
+  try {
+    await updateCollection("aliases", (a) => {
+      const next = { ...a };
+      delete next[name];
+      return next;
+    });
+    refresh();
+    return { ok: true, message: "Forgotten. The next import will ask about it again." };
   } catch (err) {
     return failed(err);
   }
@@ -226,11 +343,15 @@ export async function loadSampleData(): Promise<ActionResult> {
   if (!(await isAdmin())) return SIGNED_OUT;
   try {
     const { data, today } = await load();
-    const hasData = data.ingredients.length || Object.keys(data.recipes).length || data.sales.length || data.purchases.length || data.counts.length;
+    const hasData =
+      data.ingredients.length || Object.keys(data.recipes).length || data.sales.length || data.purchases.length || data.counts.length || Object.keys(data.aliases).length;
     if (hasData) return { ok: false, error: "Sample data can only be loaded into an empty inventory. Delete all inventory data first." };
     await replaceInventory(sampleInventory(today));
     refresh();
-    return { ok: true, message: "Sample data loaded: 5 ingredients, 5 recipes, 30 days of sales." };
+    return {
+      ok: true,
+      message: "Sample data loaded: 32 ingredients, recipes for 32 dishes, 8 weeks of sales, deliveries and evening counts. The last 2 days of sales are waiting on the Import page.",
+    };
   } catch (err) {
     return failed(err);
   }

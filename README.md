@@ -54,8 +54,11 @@ Shows which raw materials (milk, cheese, paneer…) are running low **without th
 | **Dashboard** | Expected stock, average use per day, days left, reorder point and an OUT / CRITICAL / LOW / OK badge for every ingredient, problems first. Reorder alerts. Warns about dishes sold without a recipe and about days with no sales entered. |
 | **Ingredients** | Add, edit or delete: unit (g / ml / pcs), opening stock and date, safety stock, supplier lead time, "count it every evening". kg and L are converted. Deleting one that recipes or deliveries use asks first and lists them. |
 | **Recipes** | Pick a dish from the live menu and set how much of each ingredient one serving uses. Dishes without a recipe are flagged. |
+| **Daily count** | The closing count, built for a phone: every "count it every evening" item, each box pre-filled with tonight's expected stock (with the correction factor). Change only what differs, clear a box to skip an item. "Counted by" is remembered on the device. After saving, that day's variance is shown. Any earlier day can be opened with the arrows. |
 | **Sales** | Type in a day's servings per dish. Saving a day replaces that day's typed-in numbers, so it also fixes mistakes. The last 14 days are listed, with missing days marked. |
+| **Import** | Upload the billing system's item-wise sales export (CSV, or Excel `.xlsx`). Pick the heading row and the date / item / quantity columns (guessed for you) and the date format, then match each item name to a menu dish or mark it "not a dish" (charges, add-ons). Matches are remembered. Days that already have sales must be replaced or skipped, one by one or all at once. |
 | **Purchases** | Record supplier deliveries (quantity, optional ₹ cost and supplier). |
+| **Variance** | The last 30 days of counts: estimated ₹ loss, a bar chart of loss per item, a day-by-day chart for the selected item (with a table view), and per item the total variance, % of usage, correction factor and average price. |
 
 **The maths** (all in `lib/inventory/calculations.ts`, unit-tested):
 
@@ -65,15 +68,29 @@ Shows which raw materials (milk, cheese, paneer…) are running low **without th
 - reorder point = avg per day × lead time + safety stock
 - status: OUT ≤ 0, CRITICAL ≤ safety stock, LOW ≤ reorder point
 - days left = expected stock ÷ avg per day ("—" when nothing is used)
-- variance and correction-factor functions are already written and tested. Their screens come in Phase 2.
+- variance = expected closing stock (without the correction) − counted stock; variance % = variance ÷ the usage since the previous count × 100. Positive means less on the shelf than the sales explain.
+- correction factor = 1 + the average variance % of the last 14 counts ÷ 100, kept between 1.0 and 1.5. Expected stock, average use and the count pre-fill multiply usage by it. The variance itself never does.
+- ₹ loss = variance × the average price paid per g / ml / pc over the last 90 days of deliveries with a cost.
 
-**Try it:** on an empty inventory the dashboard offers **Load sample data**: 5 ingredients, recipes for 5 menu dishes and 30 days of sales, set up so every status and the no-recipe warning appear. **Start over** (bottom of the dashboard, type `DELETE`) removes all inventory data. The menu is not touched.
+The variance log is worked out again from the data after every change (a count, an import, a recipe edit…), so a count saved before that day's sales arrived is corrected once they do.
 
-**How a change flows:** form (client component) → server action in `app/admin/inventory/actions.ts` (checks the session, validates with `lib/inventory/validate.ts`) → `lib/inventory/store.ts` saves that one collection → the page refreshes → the page reads the data and runs `buildInventoryReport()` → table.
+**Try it:** on an empty inventory the dashboard offers **Load sample data**: an 8-week simulation of the café, generated for the current date (`lib/inventory/seed.ts`). It has:
 
-**Storage:** one JSON document per collection (`inventory-ingredients`, `-recipes`, `-sales`, `-purchases`, `-counts`, `-variance`), in the same place as the menu (Upstash Redis, or `.data/inventory-*.json` locally). A save only rewrites its own collection. Quantities are stored in g / ml / pcs at full precision. They are shown to 1 decimal place. Dates are IST days.
+- 32 ingredients with pack sizes and ₹ prices from made-up local suppliers (Sabarmati Dairy Supply, Coastline Meats & Seafood, Highland Ridge Coffee Roasters, Greenleaf Fresh Produce…).
+- Recipes for 32 of the 33 dishes. The Ember Thali has none, on purpose, to show the warning.
+- Busier weekends and paydays, and a breakfast and coffee rush.
+- Deliveries ordered when stock runs low, a few late ones, and dishes taken off for the evening when stock ran out.
+- Evening counts of the 13 costly or perishable items, with a few evenings missed and realistic waste.
 
-**Planned:** Phase 2: CSV/Excel sales import, the daily closing count, variance and the correction factor, and the variance report. Phase 3: a 7-day forecast and suggested orders.
+The last 2 days of sales are left out. Get them from **Import → Sample billing export (CSV)**: it is laid out like a real billing export, with title lines, DD/MM/YYYY dates, sizes as separate items, packing and delivery charges, add-ons and a Grand Total line. Importing it is the full import exercise. **Start over** (bottom of the dashboard, type `DELETE`) removes all inventory data. The menu is not touched.
+
+**How a change flows:** form (client component) → server action in `app/admin/inventory/actions.ts` (checks the session, validates with `lib/inventory/validate.ts`) → `lib/inventory/store.ts` saves that one collection → the variance log is rebuilt → the page refreshes → the page reads the data and runs `buildInventoryReport()` / `countSheet()` / `varianceReport()`.
+
+**How an import flows:** the file is read in the browser (`lib/inventory/import.ts` for CSV, `lib/inventory/xlsx.ts` for Excel, no library: the browser's own unzip and XML parser) → rows → the owner's column, date-format and name choices → totals per day per dish. Only those totals, the replace/skip choices and the matches to remember go to the `importSales` action. It checks them all again, refuses if a day already has sales and no choice was made for it (another device may have added them meanwhile), then saves. Imported sales have the source `csv`. Replacing a day removes its sales from every source, typed-in ones included, so a day can't be counted twice.
+
+**Storage:** one JSON document per collection (`inventory-ingredients`, `-recipes`, `-sales`, `-purchases`, `-counts`, `-variance`, `-aliases`), in the same place as the menu (Upstash Redis, or `.data/inventory-*.json` locally). A save only rewrites its own collection. Quantities are stored in g / ml / pcs at full precision. They are shown to 1 decimal place. Dates are IST days.
+
+**Planned:** Phase 3: a 7-day forecast (day-of-week moving average, once there are 28 days of sales) and suggested orders.
 
 **Security**
 
@@ -140,7 +157,13 @@ Environment changes need a **redeploy**.
 ## Testing done
 
 - 24 unit tests (Vitest) cover content validation, ids, restore, phone and WhatsApp links, the session cookie, password change and lockout.
-- 36 inventory tests (`tests/inventory-calculations.test.ts`) cover the brief's worked example (cheese: 3,200 g usage, 6,800 g closing, 600 g / 18.75 % variance, 4,700 g reorder point), counts and missing count days, negative stock, dishes without recipes, the correction-factor clamp and window, units, validation, IST dates and the sample data.
+- 38 inventory tests (`tests/inventory-calculations.test.ts`) cover the brief's worked example (cheese: 3,200 g usage, 6,800 g closing, 600 g / 18.75 % variance, 4,700 g reorder point), counts and missing count days, negative stock, dishes without recipes, the correction-factor clamp and window, units, validation, IST dates and the sample data.
+- 27 Phase 2 tests (`tests/inventory-phase2.test.ts`) cover:
+  - CSV quoting, BOM and delimiters; heading-row and column guessing; the four date formats; name matching and remembered matches
+  - bad-row reporting, sizes added together, returns, ignored lines and future dates; Excel cell and date helpers
+  - the import and count validation
+  - the variance log (the cheese example spread over days), the count pre-fill, ₹ cost and the variance report
+  - end to end: the sample billing export run through guessing, matching and totalling gives exactly the simulated sales, and passes the server's validation.
 - Typecheck and lint are clean. The production build passes, with every public page static.
 - Checked in a browser on desktop and at 375 px:
   - every page, with no console errors
@@ -152,6 +175,13 @@ Environment changes need a **redeploy**.
   - `tel:` and `wa.me` links
   - the map, in Chrome
 - Production headers checked: CSP, HSTS, X-Frame-Options, and `noindex` + `no-store` on `/admin`.
-- **Not tested:** a real Vercel deployment with Upstash, and opening the call and WhatsApp links on a real phone.
+- Inventory Phase 2, on `next start` with a throwaway password:
+  - The sample data loaded.
+  - An Excel copy of the sample export imported. Real date cells were read and the Grand Total line was skipped: 538 lines, 4 names marked "not a dish", 663 servings.
+  - The CSV of the same days: remembered matches were reused, DD/MM/YYYY was guessed, and both days were flagged. "Skip all" imports nothing. "Replace all" replaced them with no double counting (checked in the saved file).
+  - A closing count saved on a phone-sized screen: pre-filled values, a changed box highlighted, the name remembered, and the day's variance shown.
+  - The variance report and charts, desktop and 375 px, no horizontal scrolling.
+  - The sample export needs a sign-in (401 without one). No console errors.
+- **Not tested:** a real Vercel deployment with Upstash, opening the call and WhatsApp links on a real phone, and an export from a specific billing product. The import was tested with the sample export's layout and an `.xlsx` written by a script, not by Excel itself.
 
 Photography: [Unsplash](https://unsplash.com) (Unsplash licence).

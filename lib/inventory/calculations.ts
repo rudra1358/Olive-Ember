@@ -140,9 +140,11 @@ export function expectedStock(args: {
   usageByDate: DailyUsage;
   asOf: string;
   correctionFactor?: number;
+  /** Ignore a count made ON `asOf` (used to pre-fill the count form for that day). */
+  ignoreCountOnDay?: boolean;
 }): ExpectedStock {
-  const { ingredient, counts, purchases, usageByDate, asOf, correctionFactor = 1 } = args;
-  const baseline = stockBaseline(ingredient, counts, asOf);
+  const { ingredient, counts, purchases, usageByDate, asOf, correctionFactor = 1, ignoreCountOnDay = false } = args;
+  const baseline = stockBaseline(ingredient, counts, asOf, ignoreCountOnDay);
   const purchased = purchasedBetween(purchases, ingredient.id, baseline.activityFrom, asOf);
   const usage = usageBetween(usageByDate, ingredient.id, baseline.activityFrom, asOf) * correctionFactor;
   return { expected: baseline.qty + purchased - usage, baseline, purchased, usage };
@@ -188,6 +190,38 @@ export function correctionFactor(entries: VarianceEntry[], ingredientId: string,
   if (usable.length === 0) return 1;
   const avg = usable.reduce((s, e) => s + (e.variancePct as number), 0) / usable.length;
   return clamp(1 + avg / 100, CORRECTION_MIN, CORRECTION_MAX);
+}
+
+/**
+ * The stored variance log: one entry per closing count, worked out from the current data.
+ * It is rebuilt whenever counts, sales, purchases, recipes or ingredients change, so an
+ * entry is never left stale when, say, a day's sales are imported after it was counted.
+ */
+export function computeVarianceLog(data: Pick<InventoryData, "ingredients" | "counts" | "purchases" | "sales" | "recipes">): VarianceEntry[] {
+  const { byDate } = dailyUsage(data.sales, data.recipes);
+  const byId = new Map(data.ingredients.map((i) => [i.id, i]));
+  return data.counts
+    .filter((c) => {
+      const ing = byId.get(c.ingredientId);
+      return ing && c.date >= ing.openingDate;
+    })
+    .sort((a, b) => (a.date === b.date ? a.ingredientId.localeCompare(b.ingredientId) : a.date < b.date ? -1 : 1))
+    .map((count) =>
+      varianceForCount({ ingredient: byId.get(count.ingredientId)!, count, counts: data.counts, purchases: data.purchases, usageByDate: byDate }),
+    );
+}
+
+/**
+ * Average cost per base unit (₹ per g / ml / pcs) from deliveries that have a cost:
+ * the last 90 days if there are any, otherwise all of them. null when no cost is known.
+ */
+export function unitCost(purchases: Purchase[], ingredientId: string, asOf: string, lookbackDays = 90): number | null {
+  const withCost = purchases.filter((p) => p.ingredientId === ingredientId && p.cost !== null && p.qty > 0 && p.date <= asOf);
+  const from = addDays(asOf, -(lookbackDays - 1));
+  const recent = withCost.filter((p) => p.date >= from);
+  const use = recent.length ? recent : withCost;
+  const qty = use.reduce((s, p) => s + p.qty, 0);
+  return qty > 0 ? use.reduce((s, p) => s + (p.cost as number), 0) / qty : null;
 }
 
 // ── 6–7. Average usage, reorder point, status, days left ───────────────
@@ -312,6 +346,99 @@ export function buildInventoryReport(data: InventoryData, dishes: DishRef[], asO
   for (const r of rows) counts[r.status]++;
 
   return { asOf, rows, firstSalesDate: first, lastSalesDate: last, noRecipe, counts };
+}
+
+// ── Daily closing count ───────────────────────────────────────────────────
+
+export type CountLine = {
+  ingredient: Ingredient;
+  /** Expected closing stock for the day (with the correction factor), used to pre-fill the form. */
+  expected: number;
+  correctionFactor: number;
+  /** A count already saved for this day, if any. */
+  existing: StockCount | null;
+  /** The latest count before this day. */
+  previous: StockCount | null;
+};
+
+/**
+ * The lines of the closing-count form for `date`: every "count it every evening" ingredient
+ * (plus any other ingredient already counted that day), with its expected closing stock.
+ */
+export function countSheet(data: InventoryData, date: string): CountLine[] {
+  const { byDate } = dailyUsage(data.sales.filter((s) => s.date <= date), data.recipes);
+  return data.ingredients
+    .filter((i) => i.trackDaily || data.counts.some((c) => c.ingredientId === i.id && c.date === date))
+    .filter((i) => i.openingDate <= date)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((ingredient) => {
+      const factor = correctionFactor(data.varianceLog, ingredient.id, addDays(date, -1));
+      const stock = expectedStock({
+        ingredient,
+        counts: data.counts,
+        purchases: data.purchases,
+        usageByDate: byDate,
+        asOf: date,
+        correctionFactor: factor,
+        ignoreCountOnDay: true,
+      });
+      const mine = data.counts.filter((c) => c.ingredientId === ingredient.id);
+      const existing = mine.find((c) => c.date === date) ?? null;
+      const previous = mine.filter((c) => c.date < date).sort((a, b) => (a.date < b.date ? 1 : -1))[0] ?? null;
+      return { ingredient, expected: stock.expected, correctionFactor: factor, existing, previous };
+    });
+}
+
+// ── Variance report ───────────────────────────────────────────────────────
+
+export type VarianceSummary = {
+  ingredient: Ingredient;
+  /** Entries inside the report window, oldest first. */
+  entries: VarianceEntry[];
+  /** Σ variance in base units (positive = less on the shelf than expected). */
+  totalVariance: number;
+  /** Σ variance ÷ Σ expected usage over the counted periods × 100. */
+  variancePct: number | null;
+  correctionFactor: number;
+  unitCost: number | null;
+  /** totalVariance × unitCost, in ₹. null when no delivery has a cost. */
+  estimatedLoss: number | null;
+};
+
+export type VarianceReport = { from: string; to: string; rows: VarianceSummary[]; totalLoss: number; costMissing: string[] };
+
+/** Per ingredient, the counted variance over the last `days` days and what it cost. */
+export function varianceReport(data: InventoryData, asOf: string, days = 30): VarianceReport {
+  const from = addDays(asOf, -(days - 1));
+  const rows = data.ingredients
+    .map((ingredient): VarianceSummary => {
+      const entries = data.varianceLog
+        .filter((e) => e.ingredientId === ingredient.id && e.date >= from && e.date <= asOf)
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+      const totalVariance = entries.reduce((s, e) => s + e.variance, 0);
+      // Expected usage of each counted period is recovered from variance and its %.
+      const usage = entries.reduce((s, e) => s + (e.variancePct ? e.variance / (e.variancePct / 100) : 0), 0);
+      const cost = unitCost(data.purchases, ingredient.id, asOf);
+      return {
+        ingredient,
+        entries,
+        totalVariance,
+        variancePct: usage > 0 ? (totalVariance / usage) * 100 : null,
+        correctionFactor: correctionFactor(data.varianceLog, ingredient.id, asOf),
+        unitCost: cost,
+        estimatedLoss: cost === null || entries.length === 0 ? null : totalVariance * cost,
+      };
+    })
+    .filter((r) => r.entries.length > 0 || r.ingredient.trackDaily)
+    .sort((a, b) => (b.estimatedLoss ?? -Infinity) - (a.estimatedLoss ?? -Infinity) || a.ingredient.name.localeCompare(b.ingredient.name));
+
+  return {
+    from,
+    to: asOf,
+    rows,
+    totalLoss: rows.reduce((s, r) => s + (r.estimatedLoss ?? 0), 0),
+    costMissing: rows.filter((r) => r.entries.length > 0 && r.estimatedLoss === null).map((r) => r.ingredient.name),
+  };
 }
 
 function clamp(n: number, min: number, max: number): number {

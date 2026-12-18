@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut, UtensilsCrossed } from "lucide-react";
@@ -10,13 +11,22 @@ const TABS = [
   { href: "/admin/inventory", label: "Dashboard" },
   { href: "/admin/inventory/ingredients", label: "Ingredients" },
   { href: "/admin/inventory/recipes", label: "Recipes" },
+  { href: "/admin/inventory/count", label: "Daily count" },
   { href: "/admin/inventory/sales", label: "Sales" },
+  { href: "/admin/inventory/import", label: "Import" },
   { href: "/admin/inventory/purchases", label: "Purchases" },
+  { href: "/admin/inventory/variance", label: "Variance" },
 ] as const;
 
 /** Top bar for every /admin/inventory page: brand, section tabs, back to the menu editor, sign out. */
 export function InventoryHeader() {
   const pathname = usePathname();
+  const activeRef = useRef<HTMLAnchorElement>(null);
+
+  // On a phone the tabs scroll sideways: keep the current one in view.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [pathname]);
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-ink/95 backdrop-blur">
@@ -47,6 +57,7 @@ export function InventoryHeader() {
             <Link
               key={t.href}
               href={t.href}
+              ref={active ? activeRef : undefined}
               aria-current={active ? "page" : undefined}
               className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${active ? "border-ember text-cream" : "border-transparent text-muted hover:text-cream"}`}
             >

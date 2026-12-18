@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, FileUp, Info } from "lucide-react";
 import { InventoryDataTools } from "@/components/admin/inventory/InventoryDataTools";
 import { renderInventoryPage } from "@/components/admin/inventory/InventoryPage";
 import { Card, PageTitle, StatusBadge } from "@/components/admin/inventory/ui";
@@ -31,7 +31,8 @@ async function Dashboard() {
             <h2 className="font-display text-2xl">No ingredients yet</h2>
             <p className="mt-3 text-sm leading-relaxed text-muted">
               Start by adding the raw materials you want to keep an eye on (milk, cheese, paneer…), then add a recipe for each dish and
-              enter daily sales. Or load sample data to try it out first: 5 ingredients, recipes for 5 dishes and 30 days of sales.
+              enter daily sales. Or load sample data to try it out first: 32 ingredients from local suppliers, recipes for the menu, 8 weeks of
+              sales, deliveries and closing counts, and a billing export to practise importing.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/admin/inventory/ingredients" className="btn btn-ember btn-sm">
@@ -50,6 +51,8 @@ async function Dashboard() {
     const yesterday = addDays(today, -1);
     const salesBehind = !report.lastSalesDate || report.lastSalesDate < yesterday;
     const dishesWithRecipe = dishes.filter((d) => (data.recipes[d.id]?.length ?? 0) > 0).length;
+    const toCount = data.ingredients.filter((i) => i.trackDaily).length;
+    const countedToday = new Set(data.counts.filter((c) => c.date === today).map((c) => c.ingredientId)).size;
 
     return (
       <>
@@ -57,6 +60,18 @@ async function Dashboard() {
           Expected stock at the end of {formatDate(today)}, worked out from sales × recipes, plus deliveries, since the opening stock or the
           last count.
         </PageTitle>
+
+        <div className="mb-6 flex flex-wrap gap-3">
+          {toCount > 0 && (
+            <Link href="/admin/inventory/count" className={`btn btn-sm ${countedToday ? "btn-ghost" : "btn-ember"}`}>
+              <ClipboardCheck className="h-4 w-4" aria-hidden />
+              {countedToday ? `Tonight's count: ${countedToday} of ${toCount} done` : `Tonight's closing count (${toCount} items)`}
+            </Link>
+          )}
+          <Link href="/admin/inventory/import" className="btn btn-ghost btn-sm">
+            <FileUp className="h-4 w-4" aria-hidden /> Import sales
+          </Link>
+        </div>
 
         {/* Status summary */}
         <ul className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -78,9 +93,14 @@ async function Dashboard() {
                 <>No sales entered yet. </>
               )}
               Until the missing days are in, stock will look higher than it really is.{" "}
+              <Link href="/admin/inventory/import" className="font-semibold text-ember hover:underline">
+                Import
+              </Link>{" "}
+              or{" "}
               <Link href="/admin/inventory/sales" className="font-semibold text-ember hover:underline">
-                Enter sales
-              </Link>
+                type in
+              </Link>{" "}
+              the missing days.
             </span>
           </p>
         )}
@@ -150,6 +170,11 @@ async function Dashboard() {
                       {r.stock.baseline.kind === "count" ? "From count on " : "From opening stock on "}
                       {formatDate(r.stock.baseline.date)}
                       {r.usedIn === 0 && " · in no recipe yet"}
+                      {r.correctionFactor > 1.001 && (
+                        <span title="Usage is multiplied by this to allow for the waste seen in recent closing counts.">
+                          {" "}· usage ×{r.correctionFactor.toFixed(2)}
+                        </span>
+                      )}
                     </span>
                   </th>
                   <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
@@ -183,6 +208,14 @@ async function Dashboard() {
           <ul className="mt-3 max-w-3xl list-disc space-y-1.5 pl-6 leading-relaxed">
             <li>Usage = servings sold × the amount in each dish&rsquo;s recipe. {dishesWithRecipe} of {dishes.length} dishes have a recipe.</li>
             <li>Expected stock = opening stock (or the last physical count) + deliveries since − usage since.</li>
+            <li>
+              Usage ×1.07 and similar = the correction factor: 1 + the average variance of the last 14 closing counts, kept between ×1.00 and
+              ×1.50, so the predictions allow for the waste and over-portioning that actually happens. See{" "}
+              <Link href="/admin/inventory/variance" className="text-ember hover:underline">
+                Variance
+              </Link>
+              .
+            </li>
             <li>
               Avg / day = usage over the last 14 days of sales
               {report.firstSalesDate && report.lastSalesDate && (

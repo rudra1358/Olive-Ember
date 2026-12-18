@@ -9,6 +9,7 @@ import {
   type DishRef,
   type Ingredient,
   type InventoryData,
+  type ItemAliases,
   type Purchase,
   type RecipeLine,
   type Recipes,
@@ -35,6 +36,7 @@ const DOCS: Record<Key, string> = {
   purchases: "inventory-purchases",
   counts: "inventory-counts",
   varianceLog: "inventory-variance",
+  aliases: "inventory-aliases",
 };
 
 export const INVENTORY_FILES_LABEL = ".data/inventory-*.json";
@@ -82,6 +84,11 @@ const NORMALIZE: { [K in Key]: (v: unknown) => InventoryData[K] } = {
   purchases: (v) => list(v, isPurchase).map((p) => ({ ...p, supplier: str(p.supplier) ? p.supplier : "" })),
   counts: (v) => list(v, isCount),
   varianceLog: (v) => list(v, isVariance),
+  aliases: (v) => {
+    const out: ItemAliases = {};
+    if (isObj(v)) for (const [name, id] of Object.entries(v)) if (typeof id === "string" && name.length <= 200) out[name] = id;
+    return out;
+  },
 };
 
 async function readCollection<K extends Key>(key: K): Promise<InventoryData[K]> {

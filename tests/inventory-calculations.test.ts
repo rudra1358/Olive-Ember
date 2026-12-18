@@ -339,18 +339,40 @@ describe("sample data", () => {
   const menuIds = new Set(defaultMenu.flatMap((c) => c.items.map((i) => i.id)));
   const dishes: DishRef[] = defaultMenu.flatMap((c) => c.items.map((i) => ({ id: i.id, name: i.name, category: c.name, hidden: i.hidden })));
 
-  it("has 5 ingredients, 5 recipes on real menu items and 30 days of sales", () => {
-    expect(data.ingredients).toHaveLength(5);
-    expect(Object.keys(data.recipes)).toHaveLength(5);
+  it("is a realistic cafe: 20+ ingredients, recipes on real menu dishes, 8 weeks of sales", () => {
+    expect(data.ingredients.length).toBeGreaterThanOrEqual(20);
+    expect(Object.keys(data.recipes).length).toBeGreaterThanOrEqual(20);
     for (const id of Object.keys(data.recipes)) expect(menuIds.has(id)).toBe(true);
-    expect(new Set(data.sales.map((s) => s.date)).size).toBe(30);
-    expect(data.sales.every((s) => s.date < today)).toBe(true);
+    for (const lines of Object.values(data.recipes))
+      for (const l of lines) expect(data.ingredients.some((i) => i.id === l.ingredientId)).toBe(true);
+    expect(new Set(data.sales.map((s) => s.date)).size).toBeGreaterThanOrEqual(50);
+    // The last days are left out on purpose: they're in the sample billing export.
+    expect(data.sales.every((s) => s.date < addDays(today, -2))).toBe(true);
+    expect(data.purchases.every((p) => p.cost !== null && p.cost > 0 && p.supplier)).toBe(true);
+    expect(data.ingredients.every((i) => i.openingStock >= 0)).toBe(true);
   });
 
-  it("shows every status on the dashboard and the no-recipe warning", () => {
+  it("leaves the thali without a recipe and shows alerts on the dashboard", () => {
+    expect(data.recipes["ember-thali"]).toBeUndefined();
     const r = buildInventoryReport(data, dishes, today);
-    expect(r.counts).toEqual({ OUT: 1, CRITICAL: 1, LOW: 1, OK: 2 });
-    expect(r.noRecipe.map((d) => d.id)).toEqual(["samosa-trio"]);
-    expect(data.ingredients.every((i) => i.openingStock >= 0)).toBe(true);
+    expect(r.noRecipe.map((d) => d.id)).toContain("ember-thali");
+    expect(r.counts.OUT).toBeGreaterThanOrEqual(1);
+    expect(r.counts.OUT + r.counts.CRITICAL + r.counts.LOW).toBeGreaterThanOrEqual(2);
+  });
+
+  it("has closing counts with a variance log and correction factors in range", () => {
+    expect(data.counts.length).toBeGreaterThan(100);
+    expect(data.varianceLog).toHaveLength(data.counts.length);
+    for (const i of data.ingredients.filter((x) => x.trackDaily)) {
+      const f = correctionFactor(data.varianceLog, i.id);
+      expect(f).toBeGreaterThanOrEqual(1);
+      expect(f).toBeLessThanOrEqual(1.5);
+    }
+    // Some real-world waste shows up.
+    expect(data.ingredients.some((i) => correctionFactor(data.varianceLog, i.id) > 1.02)).toBe(true);
+  });
+
+  it("is the same every time for the same day", () => {
+    expect(sampleInventory(today, new Date(0)).sales).toEqual(data.sales);
   });
 });

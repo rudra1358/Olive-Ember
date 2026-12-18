@@ -3,7 +3,8 @@
 // for the owner, not for a developer.
 
 import { addDays, isValidDate } from "./dates";
-import { BASE_UNITS, type BaseUnit, type DishRef, type Ingredient, type RecipeLine } from "./types";
+import { normalizeName } from "./import";
+import { BASE_UNITS, IGNORE_ITEM, type BaseUnit, type DishRef, type Ingredient, type ItemAliases, type RecipeLine } from "./types";
 import { isInputUnit, parseAmount, toBaseUnit } from "./units";
 
 export const INV_LIMITS = {
@@ -19,6 +20,10 @@ export const INV_LIMITS = {
   recipeLines: 30,
   /** How far back sales and purchases may be dated. */
   maxPastDays: 730,
+  /** One import: at most this many day×dish rows and this many days. */
+  importRows: 20_000,
+  importDays: 366,
+  aliasesPerImport: 500,
 } as const;
 
 export type FieldErrors = Record<string, string>;
@@ -207,4 +212,106 @@ export function parsePurchase(raw: unknown, today: string, ingredients: Ingredie
 
   if (Object.keys(errors).length) return { ok: false, errors };
   return { ok: true, value: { date, ingredientId: ing!.id, qty, cost, supplier } };
+}
+
+export type CountsInput = { date: string; countedBy: string; entries: { ingredientId: string; actualQty: number | null }[] };
+
+/**
+ * Validate the closing-count form: { date, countedBy, counts: { ingredientId: "6200" } }.
+ * An empty box means "not counted" (and removes a count saved earlier for that day).
+ */
+export function parseCounts(raw: unknown, today: string, ingredients: Ingredient[]): Parsed<CountsInput> {
+  const errors: FieldErrors = {};
+  const r = isObj(raw) ? raw : {};
+  const date = checkDate(r.date, today, "date", errors);
+  const countedBy = cleanText(r.countedBy, INV_LIMITS.countedBy);
+  const counts = isObj(r.counts) ? r.counts : {};
+  const byId = new Map(ingredients.map((i) => [i.id, i]));
+  const entries: CountsInput["entries"] = [];
+
+  for (const [id, value] of Object.entries(counts)) {
+    const ing = byId.get(id);
+    if (!ing) continue;
+    if (value === "" || value === null || value === undefined) {
+      entries.push({ ingredientId: id, actualQty: null });
+      continue;
+    }
+    const qty = checkQty(value, ing.unit, ing.unit, id, errors, { label: ing.name, allowZero: true, max: INV_LIMITS.maxStock });
+    if (!errors[id]) entries.push({ ingredientId: id, actualQty: qty });
+  }
+  if (date && ingredients.some((i) => entries.some((e) => e.ingredientId === i.id && e.actualQty !== null) && i.openingDate > date))
+    errors.date = "Some of these ingredients were added after this date, so they can't be counted for it.";
+
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value: { date, countedBy, entries } };
+}
+
+export type ImportInput = {
+  rows: { date: string; menuItemId: string; qty: number }[];
+  /** Days already holding sales that the owner chose to overwrite. */
+  replaceDates: string[];
+  /** Days already holding sales that the owner chose to leave alone. */
+  skipDates: string[];
+  /** Matches to remember for next time: normalised billing name → dish id or IGNORE_ITEM. */
+  aliases: ItemAliases;
+};
+
+/**
+ * Validate an import sent from the browser. Rows are { d, i, q } (date, dish id, servings)
+ * to keep the request small.
+ */
+export function parseImport(raw: unknown, today: string, dishes: DishRef[]): Parsed<ImportInput> {
+  const errors: FieldErrors = {};
+  const r = isObj(raw) ? raw : {};
+  const known = new Set(dishes.map((d) => d.id));
+  const rawRows = Array.isArray(r.rows) ? r.rows : [];
+  if (rawRows.length === 0) errors.rows = "There are no sales to import.";
+  if (rawRows.length > INV_LIMITS.importRows) errors.rows = `Too many rows in one import (max ${INV_LIMITS.importRows}). Split the file by month.`;
+
+  const seen = new Set<string>();
+  const rows: ImportInput["rows"] = [];
+  for (const row of rawRows.slice(0, INV_LIMITS.importRows)) {
+    const x = isObj(row) ? row : {};
+    const date = typeof x.d === "string" ? x.d : "";
+    const id = typeof x.i === "string" ? x.i : "";
+    const qty = typeof x.q === "number" ? x.q : NaN;
+    const dateErrors: FieldErrors = {};
+    checkDate(date, today, "d", dateErrors);
+    if (dateErrors.d) {
+      errors.rows = `A row has a bad date: ${dateErrors.d}`;
+      break;
+    }
+    if (!known.has(id)) {
+      errors.rows = `A row points to a dish that isn't on the menu ("${id}"). Reload the page and try again.`;
+      break;
+    }
+    if (!Number.isInteger(qty) || qty < 1 || qty > INV_LIMITS.maxServingsPerDay) {
+      errors.rows = `A row has a bad quantity (${String(x.q)}) for ${date}.`;
+      break;
+    }
+    const key = `${date}|${id}`;
+    if (seen.has(key)) {
+      errors.rows = "The same day and dish appear twice. Reload the page and try again.";
+      break;
+    }
+    seen.add(key);
+    rows.push({ date, menuItemId: id, qty });
+  }
+  if (new Set(rows.map((x) => x.date)).size > INV_LIMITS.importDays) errors.rows = `At most ${INV_LIMITS.importDays} days per import.`;
+
+  const dateList = (v: unknown) => (Array.isArray(v) ? v.filter(isValidDate) : []);
+  const replaceDates = dateList(r.replaceDates);
+  const skipDates = dateList(r.skipDates);
+  if (replaceDates.some((d) => skipDates.includes(d))) errors.dates = "A day can't be both replaced and skipped.";
+
+  const aliases: ItemAliases = {};
+  if (isObj(r.aliases)) {
+    for (const [name, id] of Object.entries(r.aliases).slice(0, INV_LIMITS.aliasesPerImport)) {
+      const key = normalizeName(name).slice(0, 120);
+      if (key && typeof id === "string" && (id === IGNORE_ITEM || known.has(id))) aliases[key] = id;
+    }
+  }
+
+  if (Object.keys(errors).length) return { ok: false, errors };
+  return { ok: true, value: { rows, replaceDates, skipDates, aliases } };
 }

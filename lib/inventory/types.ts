@@ -19,7 +19,7 @@ export type Ingredient = {
   openingDate: string;
   safetyStock: number;
   supplierLeadTimeDays: number;
-  /** Shown on the daily closing count form (Phase 2). */
+  /** Shown on the daily closing count form. */
   trackDaily: boolean;
   createdAt: string;
 };
@@ -47,7 +47,7 @@ export type Purchase = {
 /** A physical closing count: what was actually on the shelf at the end of `date`. */
 export type StockCount = { date: string; ingredientId: string; actualQty: number; countedBy: string };
 
-/** One day's comparison of expected vs counted closing stock (filled in Phase 2). */
+/** One closing count compared with the expected closing stock (see calculations.ts). */
 export type VarianceEntry = {
   date: string;
   ingredientId: string;
@@ -58,6 +58,13 @@ export type VarianceEntry = {
   variancePct: number | null;
 };
 
+/**
+ * Remembered billing-system item names (normalised, see lib/inventory/import.ts) →
+ * menu item id, or IGNORE_ITEM for lines that aren't dishes (packing charge, add-ons…).
+ */
+export type ItemAliases = Record<string, string>;
+export const IGNORE_ITEM = "__ignore__";
+
 export type InventoryData = {
   ingredients: Ingredient[];
   recipes: Recipes;
@@ -65,6 +72,7 @@ export type InventoryData = {
   purchases: Purchase[];
   counts: StockCount[];
   varianceLog: VarianceEntry[];
+  aliases: ItemAliases;
 };
 
 /** A dish from the existing menu, flattened for inventory screens. */
@@ -77,4 +85,5 @@ export const emptyInventory = (): InventoryData => ({
   purchases: [],
   counts: [],
   varianceLog: [],
+  aliases: {},
 });
