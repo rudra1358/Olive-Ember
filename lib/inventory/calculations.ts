@@ -1,0 +1,319 @@
+// ALL inventory maths lives here: pure functions with no storage, no React and no Next.js,
+// so they can be unit-tested and reused by every screen.
+//
+// The idea in one line: the chef doesn't log ingredient use, so we CALCULATE it from dish
+// sales × recipe, then correct it with physical counts.
+//
+//   expected_usage(ingredient) = Σ dishes  qty_sold(dish) × qty_per_serving(dish, ingredient)
+//   expected_stock             = last count (or opening stock) + purchases since − usage since
+//   variance                   = expected_closing − actual_closing
+//   variance_pct               = variance / expected usage for that period × 100
+//   correction_factor          = 1 + avg(variance_pct of the last 14 counted days) / 100, clamped 1.0–1.5
+//   reorder_point              = avg_daily_usage × supplier_lead_time_days + safety_stock
+//   days_left                  = expected_stock / avg_daily_usage
+//
+// Dates are "YYYY-MM-DD" strings (IST days); they compare correctly as text.
+
+import { addDays, daysBetween } from "./dates";
+import type {
+  DishRef,
+  Ingredient,
+  InventoryData,
+  Purchase,
+  Recipes,
+  SaleRow,
+  StockCount,
+  VarianceEntry,
+} from "./types";
+
+export const AVG_USAGE_WINDOW_DAYS = 14;
+export const CORRECTION_WINDOW_COUNTS = 14;
+export const CORRECTION_MIN = 1.0;
+export const CORRECTION_MAX = 1.5;
+export const NO_RECIPE_LOOKBACK_DAYS = 30;
+
+export type StockStatus = "OUT" | "CRITICAL" | "LOW" | "OK";
+export const STATUS_RANK: Record<StockStatus, number> = { OUT: 0, CRITICAL: 1, LOW: 2, OK: 3 };
+
+// ── 1–2. Expected usage from sales × recipes ─────────────────────────────
+
+/** Usage per ingredient for each day: Map<date, Map<ingredientId, qty>>. */
+export type DailyUsage = Map<string, Map<string, number>>;
+
+export type UsageResult = {
+  byDate: DailyUsage;
+  /** Dishes that were sold but have no recipe (skipped): dishId → servings sold. */
+  noRecipe: Map<string, number>;
+};
+
+/**
+ * Turn dish sales into ingredient usage, day by day. Dishes without a recipe (or with an
+ * empty one) are skipped and reported in `noRecipe`, so the screens can warn about them.
+ */
+export function dailyUsage(sales: SaleRow[], recipes: Recipes): UsageResult {
+  const byDate: DailyUsage = new Map();
+  const noRecipe = new Map<string, number>();
+  for (const sale of sales) {
+    if (!(sale.qty > 0)) continue;
+    const lines = recipes[sale.menuItemId];
+    if (!lines || lines.length === 0) {
+      noRecipe.set(sale.menuItemId, (noRecipe.get(sale.menuItemId) ?? 0) + sale.qty);
+      continue;
+    }
+    let day = byDate.get(sale.date);
+    if (!day) byDate.set(sale.date, (day = new Map()));
+    for (const line of lines) {
+      day.set(line.ingredientId, (day.get(line.ingredientId) ?? 0) + sale.qty * line.qtyPerServing);
+    }
+  }
+  return { byDate, noRecipe };
+}
+
+/** Total usage of one ingredient over [from, to], both inclusive. */
+export function usageBetween(byDate: DailyUsage, ingredientId: string, from: string, to: string): number {
+  if (from > to) return 0;
+  let total = 0;
+  for (const [date, day] of byDate) {
+    if (date >= from && date <= to) total += day.get(ingredientId) ?? 0;
+  }
+  return total;
+}
+
+/** Convenience: expected usage per ingredient for a set of sales (any date range). */
+export function expectedUsage(sales: SaleRow[], recipes: Recipes): Map<string, number> {
+  const total = new Map<string, number>();
+  for (const day of dailyUsage(sales, recipes).byDate.values()) {
+    for (const [id, qty] of day) total.set(id, (total.get(id) ?? 0) + qty);
+  }
+  return total;
+}
+
+// ── 3. Expected stock ────────────────────────────────────────────────────
+
+/**
+ * Where an expected-stock calculation starts from: the latest closing count on or before
+ * `asOf`, otherwise the opening stock. `activityFrom` is the first day whose purchases and
+ * usage come AFTER that starting point (a count is a closing count, so it's the next day;
+ * opening stock is the stock at the start of its day, so it's that same day).
+ */
+export type Baseline = { kind: "count" | "opening"; date: string; qty: number; activityFrom: string };
+
+export function stockBaseline(ingredient: Ingredient, counts: StockCount[], asOf: string, before = false): Baseline {
+  let last: StockCount | null = null;
+  for (const c of counts) {
+    if (c.ingredientId !== ingredient.id) continue;
+    if (before ? c.date >= asOf : c.date > asOf) continue;
+    if (!last || c.date > last.date) last = c;
+  }
+  // A count from before the opening date is older than the opening stock: ignore it.
+  if (last && last.date >= ingredient.openingDate) {
+    return { kind: "count", date: last.date, qty: last.actualQty, activityFrom: addDays(last.date, 1) };
+  }
+  return { kind: "opening", date: ingredient.openingDate, qty: ingredient.openingStock, activityFrom: ingredient.openingDate };
+}
+
+export function purchasedBetween(purchases: Purchase[], ingredientId: string, from: string, to: string): number {
+  let total = 0;
+  for (const p of purchases) {
+    if (p.ingredientId === ingredientId && p.date >= from && p.date <= to) total += p.qty;
+  }
+  return total;
+}
+
+export type ExpectedStock = {
+  expected: number;
+  baseline: Baseline;
+  purchased: number;
+  /** Usage since the baseline, after the correction factor. */
+  usage: number;
+};
+
+/**
+ * expected_stock = baseline + purchases since − expected usage since (× correction factor).
+ * Missing count days are fine: it simply continues from the last count it has.
+ * The result can be negative (shown as OUT); it never throws.
+ */
+export function expectedStock(args: {
+  ingredient: Ingredient;
+  counts: StockCount[];
+  purchases: Purchase[];
+  usageByDate: DailyUsage;
+  asOf: string;
+  correctionFactor?: number;
+}): ExpectedStock {
+  const { ingredient, counts, purchases, usageByDate, asOf, correctionFactor = 1 } = args;
+  const baseline = stockBaseline(ingredient, counts, asOf);
+  const purchased = purchasedBetween(purchases, ingredient.id, baseline.activityFrom, asOf);
+  const usage = usageBetween(usageByDate, ingredient.id, baseline.activityFrom, asOf) * correctionFactor;
+  return { expected: baseline.qty + purchased - usage, baseline, purchased, usage };
+}
+
+// ── 5. Variance and correction factor ───────────────────────────────────
+
+export function variance(expectedClosing: number, actualClosing: number, expectedUsageForPeriod: number) {
+  const v = expectedClosing - actualClosing;
+  return { variance: v, variancePct: expectedUsageForPeriod > 0 ? (v / expectedUsageForPeriod) * 100 : null };
+}
+
+/**
+ * The variance entry for one closing count. Expected closing is worked out from the
+ * previous count (or opening stock) WITHOUT the correction factor, so the factor doesn't
+ * hide the very loss it is measuring. If earlier days weren't counted, the period simply
+ * runs from the last count, and the % uses the usage of that whole period.
+ */
+export function varianceForCount(args: {
+  ingredient: Ingredient;
+  count: StockCount;
+  counts: StockCount[];
+  purchases: Purchase[];
+  usageByDate: DailyUsage;
+}): VarianceEntry {
+  const { ingredient, count, counts, purchases, usageByDate } = args;
+  const baseline = stockBaseline(ingredient, counts, count.date, true);
+  const purchased = purchasedBetween(purchases, ingredient.id, baseline.activityFrom, count.date);
+  const usage = usageBetween(usageByDate, ingredient.id, baseline.activityFrom, count.date);
+  const expected = baseline.qty + purchased - usage;
+  return { date: count.date, ingredientId: ingredient.id, expected, actual: count.actualQty, ...variance(expected, count.actualQty, usage) };
+}
+
+/**
+ * correction_factor = 1 + (average variance_pct over the last 14 counted days / 100),
+ * clamped to 1.0–1.5. With no usable counts it is 1 (no correction).
+ */
+export function correctionFactor(entries: VarianceEntry[], ingredientId: string, asOf?: string): number {
+  const usable = entries
+    .filter((e) => e.ingredientId === ingredientId && e.variancePct !== null && (!asOf || e.date <= asOf))
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .slice(0, CORRECTION_WINDOW_COUNTS);
+  if (usable.length === 0) return 1;
+  const avg = usable.reduce((s, e) => s + (e.variancePct as number), 0) / usable.length;
+  return clamp(1 + avg / 100, CORRECTION_MIN, CORRECTION_MAX);
+}
+
+// ── 6–7. Average usage, reorder point, status, days left ───────────────
+
+/**
+ * Average corrected daily usage over the last 14 days of sales data (ending at the latest
+ * day that has sales, so a day not yet entered doesn't drag it down). With fewer days of
+ * data, it averages over the days available. Days with no sales inside the window count as 0.
+ */
+export function avgDailyUsage(args: {
+  ingredientId: string;
+  usageByDate: DailyUsage;
+  firstSalesDate: string | null;
+  lastSalesDate: string | null;
+  correctionFactor?: number;
+  windowDays?: number;
+}): number {
+  const { ingredientId, usageByDate, firstSalesDate, lastSalesDate, correctionFactor = 1, windowDays = AVG_USAGE_WINDOW_DAYS } = args;
+  if (!firstSalesDate || !lastSalesDate) return 0;
+  const windowStart = addDays(lastSalesDate, -(windowDays - 1));
+  const start = firstSalesDate > windowStart ? firstSalesDate : windowStart;
+  const days = daysBetween(start, lastSalesDate) + 1;
+  if (days <= 0) return 0;
+  return (usageBetween(usageByDate, ingredientId, start, lastSalesDate) * correctionFactor) / days;
+}
+
+export function reorderPoint(avgDaily: number, leadTimeDays: number, safetyStock: number): number {
+  return avgDaily * leadTimeDays + safetyStock;
+}
+
+/** OUT (≤ 0) / CRITICAL (≤ safety stock) / LOW (≤ reorder point) / OK. */
+export function stockStatus(expected: number, reorder: number, safetyStock: number): StockStatus {
+  if (expected <= 0) return "OUT";
+  if (expected <= safetyStock) return "CRITICAL";
+  if (expected <= reorder) return "LOW";
+  return "OK";
+}
+
+/** days_left = expected_stock / avg_daily_usage; null ("—") when usage is 0. */
+export function daysLeft(expected: number, avgDaily: number): number | null {
+  if (!(avgDaily > 0)) return null;
+  return Math.max(0, expected) / avgDaily;
+}
+
+// ── Dashboard report ──────────────────────────────────────────────────────
+
+export type IngredientReport = {
+  ingredient: Ingredient;
+  stock: ExpectedStock;
+  correctionFactor: number;
+  avgDailyUsage: number;
+  reorderPoint: number;
+  status: StockStatus;
+  daysLeft: number | null;
+  /** Dishes whose recipe uses this ingredient. */
+  usedIn: number;
+};
+
+export type InventoryReport = {
+  asOf: string;
+  rows: IngredientReport[];
+  firstSalesDate: string | null;
+  lastSalesDate: string | null;
+  /** Dishes sold in the last 30 days with no recipe: skipped in every calculation. */
+  noRecipe: { id: string; name: string; qty: number; onMenu: boolean }[];
+  counts: Record<StockStatus, number>;
+};
+
+export function salesDateRange(sales: SaleRow[], asOf: string): { first: string | null; last: string | null } {
+  let first: string | null = null;
+  let last: string | null = null;
+  for (const s of sales) {
+    if (!(s.qty > 0) || s.date > asOf) continue;
+    if (!first || s.date < first) first = s.date;
+    if (!last || s.date > last) last = s.date;
+  }
+  return { first, last };
+}
+
+/** Everything the dashboard shows, for every ingredient, as of `asOf`. */
+export function buildInventoryReport(data: InventoryData, dishes: DishRef[], asOf: string): InventoryReport {
+  const sales = data.sales.filter((s) => s.date <= asOf);
+  const { byDate } = dailyUsage(sales, data.recipes);
+  const { first, last } = salesDateRange(sales, asOf);
+
+  const usedIn = new Map<string, number>();
+  for (const lines of Object.values(data.recipes)) {
+    for (const id of new Set(lines.map((l) => l.ingredientId))) usedIn.set(id, (usedIn.get(id) ?? 0) + 1);
+  }
+
+  const rows = data.ingredients.map((ingredient): IngredientReport => {
+    const factor = correctionFactor(data.varianceLog, ingredient.id, asOf);
+    const stock = expectedStock({ ingredient, counts: data.counts, purchases: data.purchases, usageByDate: byDate, asOf, correctionFactor: factor });
+    const avg = avgDailyUsage({ ingredientId: ingredient.id, usageByDate: byDate, firstSalesDate: first, lastSalesDate: last, correctionFactor: factor });
+    const rp = reorderPoint(avg, ingredient.supplierLeadTimeDays, ingredient.safetyStock);
+    return {
+      ingredient,
+      stock,
+      correctionFactor: factor,
+      avgDailyUsage: avg,
+      reorderPoint: rp,
+      status: stockStatus(stock.expected, rp, ingredient.safetyStock),
+      daysLeft: daysLeft(stock.expected, avg),
+      usedIn: usedIn.get(ingredient.id) ?? 0,
+    };
+  });
+
+  rows.sort(
+    (a, b) =>
+      STATUS_RANK[a.status] - STATUS_RANK[b.status] ||
+      (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) ||
+      a.ingredient.name.localeCompare(b.ingredient.name),
+  );
+
+  const recent = sales.filter((s) => s.date >= addDays(asOf, -(NO_RECIPE_LOOKBACK_DAYS - 1)));
+  const names = new Map(dishes.map((d) => [d.id, d.name]));
+  const noRecipe = [...dailyUsage(recent, data.recipes).noRecipe]
+    .map(([id, qty]) => ({ id, name: names.get(id) ?? id, qty, onMenu: names.has(id) }))
+    .sort((a, b) => b.qty - a.qty);
+
+  const counts: Record<StockStatus, number> = { OUT: 0, CRITICAL: 0, LOW: 0, OK: 0 };
+  for (const r of rows) counts[r.status]++;
+
+  return { asOf, rows, firstSalesDate: first, lastSalesDate: last, noRecipe, counts };
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
+}

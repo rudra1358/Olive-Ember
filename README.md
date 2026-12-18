@@ -18,6 +18,7 @@ A multi-page restaurant website with a password-protected owner editor. Built as
 | `/contact` | Call / WhatsApp / email / Instagram cards, hours, address, Google Map, directions |
 | `/privacy-policy`, `/terms` | Written from what the site actually does (no forms, no tracking) |
 | `/admin` | Owner editor. Not linked anywhere and `noindex`. Protected by a password |
+| `/admin/inventory` | Inventory & stock alerts (below). Same password, separate pages |
 
 ### The menu page
 
@@ -44,17 +45,47 @@ Sign in with `ADMIN_PASSWORD`. Then:
 - **Discard** undoes unsaved changes. You also get a warning before leaving the page with unsaved changes.
 - If the menu was changed in another tab or on another device since you opened it, Save refuses rather than overwrite that change.
 
+## Inventory (`/admin/inventory`)
+
+Shows which raw materials (milk, cheese, paneer…) are running low **without the chef logging every use**. Usage is *calculated* from dish sales × recipes. Open it from the **Inventory** button in the `/admin` header. It uses the same sign-in.
+
+| Page | What it does |
+|---|---|
+| **Dashboard** | Expected stock, average use per day, days left, reorder point and an OUT / CRITICAL / LOW / OK badge for every ingredient, problems first. Reorder alerts. Warns about dishes sold without a recipe and about days with no sales entered. |
+| **Ingredients** | Add, edit or delete: unit (g / ml / pcs), opening stock and date, safety stock, supplier lead time, "count it every evening". kg and L are converted. Deleting one that recipes or deliveries use asks first and lists them. |
+| **Recipes** | Pick a dish from the live menu and set how much of each ingredient one serving uses. Dishes without a recipe are flagged. |
+| **Sales** | Type in a day's servings per dish. Saving a day replaces that day's typed-in numbers, so it also fixes mistakes. The last 14 days are listed, with missing days marked. |
+| **Purchases** | Record supplier deliveries (quantity, optional ₹ cost and supplier). |
+
+**The maths** (all in `lib/inventory/calculations.ts`, unit-tested):
+
+- usage = Σ servings sold × quantity per serving
+- expected stock = last count (or opening stock) + deliveries since − usage since
+- avg per day = usage over the last 14 days of sales (fewer if less data)
+- reorder point = avg per day × lead time + safety stock
+- status: OUT ≤ 0, CRITICAL ≤ safety stock, LOW ≤ reorder point
+- days left = expected stock ÷ avg per day ("—" when nothing is used)
+- variance and correction-factor functions are already written and tested. Their screens come in Phase 2.
+
+**Try it:** on an empty inventory the dashboard offers **Load sample data**: 5 ingredients, recipes for 5 menu dishes and 30 days of sales, set up so every status and the no-recipe warning appear. **Start over** (bottom of the dashboard, type `DELETE`) removes all inventory data. The menu is not touched.
+
+**How a change flows:** form (client component) → server action in `app/admin/inventory/actions.ts` (checks the session, validates with `lib/inventory/validate.ts`) → `lib/inventory/store.ts` saves that one collection → the page refreshes → the page reads the data and runs `buildInventoryReport()` → table.
+
+**Storage:** one JSON document per collection (`inventory-ingredients`, `-recipes`, `-sales`, `-purchases`, `-counts`, `-variance`), in the same place as the menu (Upstash Redis, or `.data/inventory-*.json` locally). A save only rewrites its own collection. Quantities are stored in g / ml / pcs at full precision. They are shown to 1 decimal place. Dates are IST days.
+
+**Planned:** Phase 2: CSV/Excel sales import, the daily closing count, variance and the correction factor, and the variance report. Phase 3: a 7-day forecast and suggested orders.
+
 **Security**
 
 - The password is compared in constant time.
 - The session is an HttpOnly, SameSite=Strict cookie scoped to `/admin`, signed with an HMAC keyed from the password, so changing the password signs everyone out. Sessions last 12 hours.
 - Sign-in is limited to 5 failed attempts per IP per 15 minutes.
-- Every save re-checks the session on the server, and the server validates everything again.
+- Every save re-checks the session on the server, and the server validates everything again. The same applies to every inventory page and action (`lib/admin-guard.ts`).
 
-**Storage:** one JSON document. The first available of these is used:
+**Storage:** JSON documents (the menu is one; inventory has one per collection), via `lib/json-store.ts`. The first available of these is used:
 
 1. **Upstash Redis**, when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set (or Vercel's `KV_REST_API_*` names).
-2. **A local file**, `.data/site-content.json`, on any host with a writable disk.
+2. **Local files**, `.data/site-content.json` and `.data/inventory-*.json`, on any host with a writable disk.
 
 `data/menu.ts` and `data/site.ts` hold the starting content and are the fallback if storage can't be read.
 
@@ -109,6 +140,7 @@ Environment changes need a **redeploy**.
 ## Testing done
 
 - 24 unit tests (Vitest) cover content validation, ids, restore, phone and WhatsApp links, the session cookie, password change and lockout.
+- 36 inventory tests (`tests/inventory-calculations.test.ts`) cover the brief's worked example (cheese: 3,200 g usage, 6,800 g closing, 600 g / 18.75 % variance, 4,700 g reorder point), counts and missing count days, negative stock, dishes without recipes, the correction-factor clamp and window, units, validation, IST dates and the sample data.
 - Typecheck and lint are clean. The production build passes, with every public page static.
 - Checked in a browser on desktop and at 375 px:
   - every page, with no console errors

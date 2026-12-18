@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Boxes,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
@@ -134,7 +135,11 @@ export function AdminEditor({
             <p className="truncate font-display text-lg leading-tight">Owner editor</p>
             <p className="truncate text-xs text-muted">Olive &amp; Ember</p>
           </div>
-          <Link href="/menu" target="_blank" className="btn btn-ghost btn-sm ml-auto">
+          {/* A plain link (not <Link>) so the unsaved-changes warning still fires. */}
+          <a href="/admin/inventory" className="btn btn-ghost btn-sm ml-auto">
+            <Boxes className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Inventory</span>
+          </a>
+          <Link href="/menu" target="_blank" className="btn btn-ghost btn-sm">
             <ExternalLink className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">View site</span>
           </Link>
           <form
