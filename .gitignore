@@ -39,3 +39,15 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# env files (keep .env.example)
+.env*
+!.env.example
+
+# owner-edited content saved locally by /admin
+/.data/
+
+# misc
+.DS_Store
+*.pem
+/coverage
