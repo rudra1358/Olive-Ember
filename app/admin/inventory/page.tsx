@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AlertTriangle, ClipboardCheck, FileUp, Info } from "lucide-react";
+import { AlertTriangle, ClipboardCheck, FileUp, Info, Truck } from "lucide-react";
 import { InventoryDataTools } from "@/components/admin/inventory/InventoryDataTools";
 import { renderInventoryPage } from "@/components/admin/inventory/InventoryPage";
 import { Card, PageTitle, StatusBadge } from "@/components/admin/inventory/ui";
-import { buildInventoryReport, type IngredientReport, type StockStatus } from "@/lib/inventory/calculations";
+import { buildForecastReport, buildInventoryReport, type IngredientReport, type StockStatus } from "@/lib/inventory/calculations";
 import { addDays, formatDate } from "@/lib/inventory/dates";
 import { formatNumber, formatQty } from "@/lib/inventory/units";
 
@@ -53,6 +53,8 @@ async function Dashboard() {
     const dishesWithRecipe = dishes.filter((d) => (data.recipes[d.id]?.length ?? 0) > 0).length;
     const toCount = data.ingredients.filter((i) => i.trackDaily).length;
     const countedToday = new Set(data.counts.filter((c) => c.date === today).map((c) => c.ingredientId)).size;
+    const forecast = buildForecastReport(data, dishes, today);
+    const toOrder = forecast.enabled ? forecast.rows.filter((r) => r.suggestedOrder > 0).length : 0;
 
     return (
       <>
@@ -68,6 +70,14 @@ async function Dashboard() {
               {countedToday ? `Tonight's count: ${countedToday} of ${toCount} done` : `Tonight's closing count (${toCount} items)`}
             </Link>
           )}
+          <Link href="/admin/inventory/forecast" className={`btn btn-sm ${toOrder ? "btn-ember" : "btn-ghost"}`}>
+            <Truck className="h-4 w-4" aria-hidden />
+            {!forecast.enabled
+              ? `Forecast: ${forecast.salesDays} of ${forecast.required} days of sales`
+              : toOrder
+                ? `Order today: ${toOrder} item${toOrder === 1 ? "" : "s"}`
+                : "Forecast: nothing to order"}
+          </Link>
           <Link href="/admin/inventory/import" className="btn btn-ghost btn-sm">
             <FileUp className="h-4 w-4" aria-hidden /> Import sales
           </Link>

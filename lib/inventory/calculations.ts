@@ -14,7 +14,7 @@
 //
 // Dates are "YYYY-MM-DD" strings (IST days); they compare correctly as text.
 
-import { addDays, daysBetween } from "./dates";
+import { addDays, daysBetween, weekday } from "./dates";
 import type {
   DishRef,
   Ingredient,
@@ -443,4 +443,208 @@ export function varianceReport(data: InventoryData, asOf: string, days = 30): Va
 
 function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
+}
+
+// ── 8. Forecast (Phase 3) ─────────────────────────────────────────────────
+//
+// Dish sales are forecast first, then turned into ingredient need through the recipes
+// (and each ingredient's correction factor). Ingredients are never forecast directly.
+//
+//   forecast(dish, day)  = average servings of that dish on the last 4 same weekdays that
+//                          have sales (a dish not sold on one of those days counts as 0)
+//   need(ingredient,day) = Σ dishes forecast × qty_per_serving × correction_factor
+//   suggested_order      = max(0, need over the lead time + safety_stock − expected_stock)
+//                          (a negative expected stock counts as 0: the shelf can't hold less
+//                          than nothing, and ordering the "deficit" would over-order)
+
+export const FORECAST_MIN_SALES_DAYS = 28;
+export const FORECAST_SAME_WEEKDAYS = 4;
+export const FORECAST_HORIZON_DAYS = 7;
+
+/** Distinct days with any sales, on or before `asOf`, oldest first. */
+export function salesDays(sales: SaleRow[], asOf: string): string[] {
+  const days = new Set<string>();
+  for (const s of sales) if (s.qty > 0 && s.date <= asOf) days.add(s.date);
+  return [...days].sort();
+}
+
+/**
+ * Day-of-week moving average of servings per dish, for each date in `dates`.
+ * The history is every day with sales on or before `asOf`. A weekday with no history at all
+ * (say the café is closed on Mondays) is forecast as 0.
+ */
+export function forecastDishSales(
+  sales: SaleRow[],
+  dates: string[],
+  asOf: string,
+  sameWeekdays = FORECAST_SAME_WEEKDAYS,
+): Map<string, { byDish: Map<string, number>; basedOn: string[] }> {
+  const byDay = new Map<string, Map<string, number>>();
+  for (const s of sales) {
+    if (!(s.qty > 0) || s.date > asOf) continue;
+    let day = byDay.get(s.date);
+    if (!day) byDay.set(s.date, (day = new Map()));
+    day.set(s.menuItemId, (day.get(s.menuItemId) ?? 0) + s.qty);
+  }
+  const history = [...byDay.keys()].sort().reverse(); // newest first
+
+  const out = new Map<string, { byDish: Map<string, number>; basedOn: string[] }>();
+  for (const date of dates) {
+    const wd = weekday(date);
+    const basedOn = history.filter((d) => weekday(d) === wd).slice(0, sameWeekdays);
+    const byDish = new Map<string, number>();
+    for (const d of basedOn) {
+      for (const [dish, qty] of byDay.get(d)!) byDish.set(dish, (byDish.get(dish) ?? 0) + qty / basedOn.length);
+    }
+    out.set(date, { byDish, basedOn });
+  }
+  return out;
+}
+
+/** Turn forecast dish servings into ingredient need (× each ingredient's correction factor). */
+export function ingredientNeed(byDish: Map<string, number>, recipes: Recipes, factors: Map<string, number>): Map<string, number> {
+  const need = new Map<string, number>();
+  for (const [dish, servings] of byDish) {
+    for (const line of recipes[dish] ?? []) {
+      const factor = factors.get(line.ingredientId) ?? 1;
+      need.set(line.ingredientId, (need.get(line.ingredientId) ?? 0) + servings * line.qtyPerServing * factor);
+    }
+  }
+  return need;
+}
+
+/** suggested_order = max(0, forecast need over the lead time + safety stock − expected stock). */
+export function suggestedOrder(needOverLeadTime: number, safetyStock: number, expectedStock: number): number {
+  return Math.max(0, needOverLeadTime + safetyStock - expectedStock);
+}
+
+export type IngredientForecast = {
+  ingredient: Ingredient;
+  correctionFactor: number;
+  /** Expected stock from the sales entered so far (as on the dashboard). */
+  expectedStock: number;
+  /** Forecast use on days up to today whose sales aren't entered yet. */
+  notEnteredUse: number;
+  /** expectedStock − notEnteredUse: the best estimate of what is on the shelf tonight. */
+  stockTonight: number;
+  /** Forecast need for each day of the horizon (tomorrow onwards). */
+  perDay: number[];
+  totalNeed: number;
+  /** Need over the next `lead time` days (tomorrow onwards). */
+  needOverLeadTime: number;
+  suggestedOrder: number;
+  /** First horizon day on which the projected stock reaches 0, if any. */
+  runsOutOn: string | null;
+  /** Supplier of the latest delivery that names one. */
+  supplier: string | null;
+  /** Average ₹ per base unit, for an order estimate. */
+  unitCost: number | null;
+};
+
+export type ForecastReport =
+  | { enabled: false; salesDays: number; required: number }
+  | {
+      enabled: true;
+      salesDays: number;
+      required: number;
+      lastSalesDate: string;
+      /** Days up to today with no sales entered yet, filled in with the forecast. */
+      notEntered: string[];
+      /** The forecast days: tomorrow and the 6 after it. */
+      horizon: string[];
+      /** Per dish, forecast servings for each horizon day (dishes with any forecast). */
+      dishes: { id: string; name: string; perDay: number[]; total: number; hasRecipe: boolean }[];
+      /** For each horizon day, the past days its forecast averaged. */
+      basedOn: string[][];
+      rows: IngredientForecast[];
+    };
+
+/** The Forecast page: 7-day dish forecast, ingredient need and suggested orders, as of `asOf` (today). */
+export function buildForecastReport(data: InventoryData, dishes: DishRef[], asOf: string): ForecastReport {
+  const sales = data.sales.filter((s) => s.date <= asOf);
+  const days = salesDays(sales, asOf);
+  if (days.length < FORECAST_MIN_SALES_DAYS) return { enabled: false, salesDays: days.length, required: FORECAST_MIN_SALES_DAYS };
+
+  const lastSalesDate = days[days.length - 1];
+  const notEntered: string[] = [];
+  for (let d = addDays(lastSalesDate, 1); d <= asOf; d = addDays(d, 1)) notEntered.push(d);
+  const horizon = Array.from({ length: FORECAST_HORIZON_DAYS }, (_, i) => addDays(asOf, i + 1));
+  const maxLead = Math.max(0, ...data.ingredients.map((i) => i.supplierLeadTimeDays));
+  const lookahead = Array.from({ length: Math.max(FORECAST_HORIZON_DAYS, maxLead) }, (_, i) => addDays(asOf, i + 1));
+
+  const dishForecast = forecastDishSales(sales, [...notEntered, ...lookahead], asOf);
+  const factors = new Map(data.ingredients.map((i) => [i.id, correctionFactor(data.varianceLog, i.id, asOf)]));
+  const needByDay = new Map([...dishForecast].map(([date, f]) => [date, ingredientNeed(f.byDish, data.recipes, factors)]));
+  const { byDate } = dailyUsage(sales, data.recipes);
+  const sum = (id: string, list: string[]) => list.reduce((s, d) => s + (needByDay.get(d)?.get(id) ?? 0), 0);
+
+  const rows = data.ingredients.map((ingredient): IngredientForecast => {
+    const factor = factors.get(ingredient.id)!;
+    const expected = expectedStock({ ingredient, counts: data.counts, purchases: data.purchases, usageByDate: byDate, asOf, correctionFactor: factor }).expected;
+    const notEnteredUse = sum(ingredient.id, notEntered.filter((d) => d >= ingredient.openingDate));
+    const stockTonight = expected - notEnteredUse;
+    const perDay = horizon.map((d) => needByDay.get(d)?.get(ingredient.id) ?? 0);
+    const needOverLeadTime = sum(ingredient.id, lookahead.slice(0, ingredient.supplierLeadTimeDays));
+
+    let left = stockTonight;
+    let runsOutOn: string | null = stockTonight <= 0 ? asOf : null;
+    for (let i = 0; i < horizon.length && !runsOutOn; i++) {
+      left -= perDay[i];
+      if (left <= 0 && perDay[i] > 0) runsOutOn = horizon[i];
+    }
+    const latest = data.purchases
+      .filter((p) => p.ingredientId === ingredient.id && p.supplier && p.date <= asOf)
+      .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+
+    return {
+      ingredient,
+      correctionFactor: factor,
+      expectedStock: expected,
+      notEnteredUse,
+      stockTonight,
+      perDay,
+      totalNeed: perDay.reduce((s, n) => s + n, 0),
+      needOverLeadTime,
+      suggestedOrder: suggestedOrder(needOverLeadTime, ingredient.safetyStock, Math.max(0, stockTonight)),
+      runsOutOn,
+      supplier: latest?.supplier ?? null,
+      unitCost: unitCost(data.purchases, ingredient.id, asOf),
+    };
+  });
+  rows.sort(
+    (a, b) =>
+      Number(b.suggestedOrder > 0) - Number(a.suggestedOrder > 0) ||
+      (a.runsOutOn ?? "9999").localeCompare(b.runsOutOn ?? "9999") ||
+      a.ingredient.name.localeCompare(b.ingredient.name),
+  );
+
+  const names = new Map(dishes.map((d) => [d.id, d.name]));
+  const dishRows = new Map<string, number[]>();
+  horizon.forEach((d, i) => {
+    for (const [dish, qty] of dishForecast.get(d)!.byDish) {
+      if (!dishRows.has(dish)) dishRows.set(dish, Array(horizon.length).fill(0));
+      dishRows.get(dish)![i] = qty;
+    }
+  });
+  const dishList = [...dishRows]
+    .map(([id, perDay]) => ({
+      id,
+      name: names.get(id) ?? id,
+      perDay,
+      total: perDay.reduce((s, n) => s + n, 0),
+      hasRecipe: (data.recipes[id]?.length ?? 0) > 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  return {
+    enabled: true,
+    salesDays: days.length,
+    required: FORECAST_MIN_SALES_DAYS,
+    lastSalesDate,
+    notEntered,
+    horizon,
+    dishes: dishList,
+    basedOn: horizon.map((d) => dishForecast.get(d)!.basedOn),
+    rows,
+  };
 }

@@ -51,7 +51,8 @@ Shows which raw materials (milk, cheese, paneer…) are running low **without th
 
 | Page | What it does |
 |---|---|
-| **Dashboard** | Expected stock, average use per day, days left, reorder point and an OUT / CRITICAL / LOW / OK badge for every ingredient, problems first. Reorder alerts. Warns about dishes sold without a recipe and about days with no sales entered. |
+| **Dashboard** | Expected stock, average use per day, days left, reorder point and an OUT / CRITICAL / LOW / OK badge for every ingredient, problems first. Reorder alerts. Warns about dishes sold without a recipe and about days with no sales entered. Buttons to tonight's count, today's orders and the import. |
+| **Forecast** | Once there are 28 days of sales: what each dish will probably sell over the next 7 days, the ingredient need per day, when each ingredient runs out, and **Order today**: suggested quantities grouped by supplier, with a ₹ estimate and a **Copy list** button to paste into a message. Before that it shows "Not enough data yet" and how many days there are. |
 | **Ingredients** | Add, edit or delete: unit (g / ml / pcs), opening stock and date, safety stock, supplier lead time, "count it every evening". kg and L are converted. Deleting one that recipes or deliveries use asks first and lists them. |
 | **Recipes** | Pick a dish from the live menu and set how much of each ingredient one serving uses. Dishes without a recipe are flagged. |
 | **Daily count** | The closing count, built for a phone: every "count it every evening" item, each box pre-filled with tonight's expected stock (with the correction factor). Change only what differs, clear a box to skip an item. "Counted by" is remembered on the device. After saving, that day's variance is shown. Any earlier day can be opened with the arrows. |
@@ -72,6 +73,13 @@ Shows which raw materials (milk, cheese, paneer…) are running low **without th
 - correction factor = 1 + the average variance % of the last 14 counts ÷ 100, kept between 1.0 and 1.5. Expected stock, average use and the count pre-fill multiply usage by it. The variance itself never does.
 - ₹ loss = variance × the average price paid per g / ml / pc over the last 90 days of deliveries with a cost.
 
+**The forecast** (same module):
+
+- dish forecast for a day = the average servings on the last 4 same weekdays that have sales (a day the dish wasn't sold counts as 0; a weekday never open gives 0)
+- ingredient need = forecast servings × recipe × correction factor. Ingredients are never forecast directly.
+- stock tonight = expected stock − the forecast for days whose sales aren't entered yet (usually just today)
+- suggested order = max(0, need over the lead time (from tomorrow) + safety stock − stock tonight), with stock below zero counted as 0. Shown rounded up to a whole piece or the next 10 / 100 g or ml.
+
 The variance log is worked out again from the data after every change (a count, an import, a recipe edit…), so a count saved before that day's sales arrived is corrected once they do.
 
 **Try it:** on an empty inventory the dashboard offers **Load sample data**: an 8-week simulation of the café, generated for the current date (`lib/inventory/seed.ts`). It has:
@@ -90,7 +98,6 @@ The last 2 days of sales are left out. Get them from **Import → Sample billing
 
 **Storage:** one JSON document per collection (`inventory-ingredients`, `-recipes`, `-sales`, `-purchases`, `-counts`, `-variance`, `-aliases`), in the same place as the menu (Upstash Redis, or `.data/inventory-*.json` locally). A save only rewrites its own collection. Quantities are stored in g / ml / pcs at full precision. They are shown to 1 decimal place. Dates are IST days.
 
-**Planned:** Phase 3: a 7-day forecast (day-of-week moving average, once there are 28 days of sales) and suggested orders.
 
 **Security**
 
@@ -164,6 +171,11 @@ Environment changes need a **redeploy**.
   - the import and count validation
   - the variance log (the cheese example spread over days), the count pre-fill, ₹ cost and the variance report
   - end to end: the sample billing export run through guessing, matching and totalling gives exactly the simulated sales, and passes the server's validation.
+- 12 Phase 3 tests (`tests/inventory-forecast.test.ts`) cover:
+  - the day-of-week average (last 4 same weekdays, a dish not sold counts as 0, days with no sales skipped, a closed weekday)
+  - ingredient need through recipes and the correction factor; the brief's formula on the cheese numbers (3,200 g need + 1,500 g safety − 6,800 g → 0; − 4,000 g → 700 g)
+  - "not enough data" at 27 days and on at 28; tonight's missing sales filled in; stock below zero; longer lead times
+  - order rounding and kg / L display; and the sample café: weekends busier than midweek, orders suggested.
 - Typecheck and lint are clean. The production build passes, with every public page static.
 - Checked in a browser on desktop and at 375 px:
   - every page, with no console errors
@@ -182,6 +194,10 @@ Environment changes need a **redeploy**.
   - A closing count saved on a phone-sized screen: pre-filled values, a changed box highlighted, the name remembered, and the day's variance shown.
   - The variance report and charts, desktop and 375 px, no horizontal scrolling.
   - The sample export needs a sign-in (401 without one). No console errors.
+- Inventory Phase 3, on `next start` with the sample data:
+  - The Forecast page, desktop and 375 px: the order list by supplier, the 7-day need and dish tables, no horizontal scrolling of the page.
+  - The copied order text, and the dashboard's "Order today" button. No console errors.
+  - The "Not enough data yet" screen is covered by tests only.
 - **Not tested:** a real Vercel deployment with Upstash, opening the call and WhatsApp links on a real phone, and an export from a specific billing product. The import was tested with the sample export's layout and an `.xlsx` written by a script, not by Excel itself.
 
 Photography: [Unsplash](https://unsplash.com) (Unsplash licence).

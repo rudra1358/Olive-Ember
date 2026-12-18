@@ -9,6 +9,7 @@ import { EmberMark } from "@/components/icons";
 
 const TABS = [
   { href: "/admin/inventory", label: "Dashboard" },
+  { href: "/admin/inventory/forecast", label: "Forecast" },
   { href: "/admin/inventory/ingredients", label: "Ingredients" },
   { href: "/admin/inventory/recipes", label: "Recipes" },
   { href: "/admin/inventory/count", label: "Daily count" },

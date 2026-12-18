@@ -70,3 +70,16 @@ const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR",
 export function formatINR(n: number): string {
   return inr.format(n);
 }
+
+/** Like formatQty, but 1,000 g and more as kg and 1,000 ml and more as L: "12.5 kg". */
+export function formatAmount(n: number, unit: BaseUnit): string {
+  if (unit !== "pcs" && Math.abs(n) >= 1000) return `${nf.format(round1(n / 1000))} ${unit === "g" ? "kg" : "L"}`;
+  return formatQty(n, unit);
+}
+
+/** An order quantity a supplier can work with: whole pieces, else up to the next 100 g / ml (10 below 1 kg / L, 1 below 100). */
+export function roundUpForOrder(n: number, unit: BaseUnit): number {
+  if (n <= 0) return 0;
+  const step = unit === "pcs" ? 1 : n >= 1000 ? 100 : n >= 100 ? 10 : 1;
+  return Math.ceil(n / step - 1e-9) * step;
+}
