@@ -18,7 +18,7 @@ No booking forms: guests reach the restaurant in one tap, by **phone** or **What
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-0F172A?style=for-the-badge&logo=tailwindcss&logoColor=38BDF8)
 ![Upstash Redis](https://img.shields.io/badge/Upstash_Redis-00E9A3?style=for-the-badge&logo=upstash&logoColor=black)
-![Vitest](https://img.shields.io/badge/Vitest-101_tests-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-102_tests-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
 
 <br>
@@ -329,7 +329,7 @@ The variance log is rebuilt from the data after every change (a count, an import
 | Dish forecast for a day | average servings on the last 4 same weekdays that have sales (a day the dish wasn't sold counts as 0; a weekday never open gives 0) |
 | Ingredient need | forecast servings × recipe × correction factor. Ingredients are never forecast directly |
 | Stock tonight | expected stock − the forecast for days whose sales aren't entered yet (usually just today) |
-| Suggested order | max(0, need over the lead time from tomorrow + safety stock − stock tonight), with stock below zero counted as 0. Rounded up to a whole piece or the next 10 / 100 g or ml |
+| Suggested order | max(0, need over the lead time from tomorrow + safety stock − stock tonight), with stock below zero counted as 0. A shortfall under 1% of (need + safety stock) is too small to order. Rounded up to a whole piece, or the next 1 / 10 / 100 g or ml (below 100, below 1,000, above) |
 
 </details>
 
@@ -364,7 +364,7 @@ npm run dev                    # → http://localhost:3000, editor at /admin
 | `npm run build` · `npm start` | Production build · serve it |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint (Next.js rules) |
-| `npm test` | 101 unit tests (Vitest) |
+| `npm test` | 102 unit tests (Vitest) |
 | `npm run check` | Typecheck, lint and tests together: run before pushing |
 
 > Requires **Node.js 20.9+** (CI uses Node 22). Every push runs typecheck, lint, tests and a build on GitHub Actions (`.github/workflows/ci.yml`).
@@ -491,7 +491,7 @@ docs/screenshots/               Images used in this README
 ## ✦ Testing
 
 <details>
-<summary><b>101 unit tests, and what was checked in a browser</b></summary>
+<summary><b>102 unit tests, and what was checked in a browser</b></summary>
 <br>
 
 | Suite | Tests | Covers |
@@ -499,7 +499,7 @@ docs/screenshots/               Images used in this README
 | `admin-auth` · `site-content` | 24 | Content validation, ids, restore, phone and WhatsApp links, the session cookie, password change and lockout |
 | `inventory-calculations` | 38 | The worked cheese example (3,200 g usage, 6,800 g closing, 600 g / 18.75 % variance, 4,700 g reorder point), counts and missing days, negative stock, dishes without recipes, the correction-factor clamp, units, validation, IST dates and the sample data |
 | `inventory-phase2` | 27 | CSV quoting, BOM and delimiters; heading and column guessing; four date formats; name matching; bad rows, sizes, returns and future dates; Excel cells and dates; the variance log, count pre-fill and ₹ cost; end to end, the sample export imports to exactly the simulated sales |
-| `inventory-forecast` | 12 | The same-weekday average, ingredient need through recipes and the correction factor, the 27 / 28-day threshold, missing sales tonight, stock below zero, longer lead times, order rounding, and busier weekends in the sample café |
+| `inventory-forecast` | 13 | The same-weekday average, ingredient need through recipes and the correction factor, the 1% order tolerance, the 27 / 28-day threshold, missing sales tonight, stock below zero, longer lead times, order rounding, and busier weekends in the sample café |
 
 **Checked in a browser** on desktop and at 375 px: every page with no console errors; mobile navigation (focus trap, Esc to close); menu filters, search, section highlight and hover preview; admin wrong password, sign-in and validation errors; edits to sections, dishes, prices, sold-out and contact numbers showing on the public site immediately (in `next dev` and `next start`); `tel:` and `wa.me` links; the map. The import with an Excel file and a CSV (remembered matches, "Skip all" and "Replace all" with no double counting), a closing count on a phone-sized screen, the variance report and the forecast, with no horizontal scrolling.
 

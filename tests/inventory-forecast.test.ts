@@ -85,6 +85,14 @@ describe("ingredient need and suggested order", () => {
     expect(suggestedOrder(3_200, 1_500, 4_000)).toBe(700);
     expect(suggestedOrder(3_200, 1_500, -500)).toBe(5_200);
   });
+
+  it("suggests no order for a shortfall under 1% of need + safety stock", () => {
+    // Seen with the sample data: milk 0.84 ml short of a 26.9 L target showed as "1 ml · ₹0".
+    expect(suggestedOrder(16_873.2, 10_000, 26_872.4)).toBe(0);
+    expect(suggestedOrder(3_200, 1_500, 4_700 - 47)).toBe(0); // exactly 1%
+    expect(suggestedOrder(3_200, 1_500, 4_700 - 48)).toBeCloseTo(48); // just over
+    expect(suggestedOrder(1_942.5, 1_000, 2_900)).toBeCloseTo(42.5); // olive oil, 1.4% short: still ordered
+  });
 });
 
 const cheese: Ingredient = {

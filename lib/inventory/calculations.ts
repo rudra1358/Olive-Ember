@@ -455,7 +455,8 @@ function clamp(n: number, min: number, max: number): number {
 //   need(ingredient,day) = Σ dishes forecast × qty_per_serving × correction_factor
 //   suggested_order      = max(0, need over the lead time + safety_stock − expected_stock)
 //                          (a negative expected stock counts as 0: the shelf can't hold less
-//                          than nothing, and ordering the "deficit" would over-order)
+//                          than nothing, and ordering the "deficit" would over-order);
+//                          a shortfall under 1% of (need + safety_stock) counts as 0
 
 export const FORECAST_MIN_SALES_DAYS = 28;
 export const FORECAST_SAME_WEEKDAYS = 4;
@@ -513,9 +514,21 @@ export function ingredientNeed(byDish: Map<string, number>, recipes: Recipes, fa
   return need;
 }
 
-/** suggested_order = max(0, forecast need over the lead time + safety stock − expected stock). */
+/**
+ * A shortfall below this share of the target (need over the lead time + safety stock) isn't worth
+ * an order: it's rounding left over from the forecast maths (e.g. 0.8 ml of a 26.9 L target), and
+ * would otherwise show as a "1 ml · ₹0" line. It only ever dips that little into the safety stock.
+ */
+export const ORDER_TOLERANCE = 0.01;
+
+/**
+ * suggested_order = max(0, forecast need over the lead time + safety stock − expected stock),
+ * or 0 when that shortfall is under ORDER_TOLERANCE of the target.
+ */
 export function suggestedOrder(needOverLeadTime: number, safetyStock: number, expectedStock: number): number {
-  return Math.max(0, needOverLeadTime + safetyStock - expectedStock);
+  const target = needOverLeadTime + safetyStock;
+  const shortfall = target - expectedStock;
+  return shortfall > target * ORDER_TOLERANCE ? shortfall : 0;
 }
 
 export type IngredientForecast = {

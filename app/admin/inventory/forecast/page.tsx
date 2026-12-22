@@ -143,7 +143,8 @@ async function Body() {
           )}
           <p className="text-xs leading-relaxed text-muted">
             Suggested order = max(0, forecast need over the supplier&rsquo;s lead time + safety stock − stock tonight), rounded up to a whole
-            piece or the next 10 / 100 g or ml. Stock that works out below zero counts as 0. It covers the wait for this delivery; if you order
+            piece or the next 1 / 10 / 100 g or ml. Stock that works out below zero counts as 0, and a shortfall under 1% of need + safety
+            stock isn&rsquo;t worth an order. It covers the wait for this delivery; if you order
             less often than daily, order more.
           </p>
         </section>
@@ -267,8 +268,8 @@ async function Body() {
               Stock tonight = expected stock from the sales entered, minus the forecast for days whose sales aren&rsquo;t entered yet.
             </li>
             <li>
-              Suggested order = max(0, need over the lead time + safety stock − stock tonight), with stock below zero counted as 0. Lead
-              time is counted from tomorrow, so a 1-day lead time covers tomorrow.
+              Suggested order = max(0, need over the lead time + safety stock − stock tonight), with stock below zero counted as 0 and a
+              shortfall under 1% of need + safety stock counted as no order. Lead time is counted from tomorrow, so a 1-day lead time covers tomorrow.
             </li>
             <li>It&rsquo;s an average, not a promise: festivals, events and weather aren&rsquo;t known to it. Adjust for them by eye.</li>
           </ul>
