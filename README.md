@@ -165,11 +165,11 @@ No forms, so no spam surface. Constant-time password check, signed HttpOnly sess
 <br>
 <img src="docs/screenshots/admin.jpg" alt="Owner editor: the Small Plates section open, editing Ember Skewers with name, food type and description fields" width="100%">
 <p align="center"><sub><b>/admin</b> · menu editor</sub></p>
-<img src="docs/screenshots/inventory.jpg" alt="Stock dashboard: OUT, CRITICAL, LOW and OK counters, reorder alerts and a dish sold without a recipe" width="100%">
+<img src="docs/screenshots/inventory.jpg" alt="Stock dashboard: OUT, CRITICAL, LOW and OK counters, reorder alerts for paneer, prawns and mozzarella, and a dish sold without a recipe" width="100%">
 <p align="center"><sub><b>/admin/inventory</b> · stock dashboard</sub></p>
 <img src="docs/screenshots/forecast.jpg" alt="Forecast & orders: today's suggested order grouped by supplier, with quantities, rupee estimates and Copy list buttons" width="100%">
 <p align="center"><sub><b>Forecast</b> · today's order by supplier</sub></p>
-<img src="docs/screenshots/variance.jpg" alt="Variance report: estimated ₹22,607 loss over 30 days and a bar chart of loss per ingredient" width="100%">
+<img src="docs/screenshots/variance.jpg" alt="Variance report: estimated ₹25,517 loss over 30 days and a bar chart of loss per ingredient" width="100%">
 <p align="center"><sub><b>Variance</b> · where the money goes</sub></p>
 </details>
 
