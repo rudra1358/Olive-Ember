@@ -1,203 +1,527 @@
-# Olive & Ember: restaurant website demo
+<div align="center">
 
-A multi-page restaurant website with a password-protected owner editor. Built as a **portfolio demo for clients**: an original brand (Olive & Ember, a wood-fire kitchen in Ahmedabad) with sample menu, prices and photos. The page layout takes the Colorlib *Flavor* restaurant template as its reference, but the branding, copy, menu and code are original.
+<img src="docs/screenshots/hero.jpg" alt="Olive & Ember website: hero with a dim, warm dining room and the headline 'Cooked over open flame, served with heart'" width="100%">
 
-**No reservation system, by design.** Guests reach the restaurant in one tap:
+<br><br>
 
-- **Call**: every phone number is a `tel:` link, so it opens the phone's dialler.
-- **WhatsApp**: every WhatsApp button opens a chat with a hello message already written. The owner sets that message at `/admin`.
+# O L I V E &nbsp;&amp;&nbsp; E M B E R
 
-## Pages
+### *Cooked over open flame, served with heart.*
+
+A multi-page website for a wood-fire kitchen in **Sindhu Bhavan Road, Ahmedabad**, with a password-protected owner editor and a full **inventory, variance and ordering** system behind it.<br>
+No booking forms: guests reach the restaurant in one tap, by **phone** or **WhatsApp**.
+
+<br>
+
+![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-0F172A?style=for-the-badge&logo=tailwindcss&logoColor=38BDF8)
+![Upstash Redis](https://img.shields.io/badge/Upstash_Redis-00E9A3?style=for-the-badge&logo=upstash&logoColor=black)
+![Vitest](https://img.shields.io/badge/Vitest-101_tests-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
+
+<br>
+
+[**Live demo**](https://olive-ember-theta.vercel.app) · [**Features**](#-features) · [**Screenshots**](#-screenshots) · [**System map**](#-the-whole-system) · [**Owner editor**](#-the-owner-editor) · [**Inventory**](#-inventory--stock-alerts) · [**Quick start**](#-quick-start) · [**Deploy**](#-deploying-to-vercel)
+
+</div>
+
+<br>
+
+> [!NOTE]
+> **A concept site for showing clients.** Olive & Ember is an original, made-up brand with a sample menu, sample prices and Unsplash photos. A "Concept website" banner and labelled sample reviews make that clear on every page. The layout takes the Colorlib *Flavor* restaurant template as a reference; the branding, copy, menu and code are original.
+
+---
+
+## ✦ Features
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🔥 Fire-lit design
+Dark and warm, built around an ember accent. Fraunces for display type, Manrope for body text, editorial asymmetric layouts and a slow dish marquee.
+
+</td>
+<td width="33%" valign="top">
+
+### 📞 One-tap contact
+Every phone number is a `tel:` link that opens the dialler. Every WhatsApp button opens a chat with a hello message already written, which the owner sets.
+
+</td>
+<td width="33%" valign="top">
+
+### 🍕 Menu explorer
+Sticky numbered section chips, live search and filters, a photo that **switches to whichever dish you hover**, and dotted price leaders.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🟢 Indian food marks
+Veg / egg / non-veg marks, Jain, vegan, gluten-free and spicy labels, size-based prices (10″ / 12″), "Ask today's price" and "Sold out today".
+
+</td>
+<td valign="top">
+
+### 💬 "Ask about this"
+Each dish has a WhatsApp link that opens with *"I'd like to ask about the {dish}"* already typed.
+
+</td>
+<td valign="top">
+
+### ✏️ Owner editor
+A private `/admin` to change dishes, prices, photos, sections, contact details, hours and an announcement bar. Guests see it on their next page load.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📦 Inventory without logging
+Stock is *calculated* from dish sales × recipes, so the chef never logs each use. Status badges, reorder alerts and days left for every ingredient.
+
+</td>
+<td valign="top">
+
+### 📈 7-day forecast
+Predicts each dish's sales from the last 4 same weekdays, turns that into ingredient need, and writes **today's order** grouped by supplier, with a ₹ estimate.
+
+</td>
+<td valign="top">
+
+### 🧮 Variance & loss in ₹
+Evening counts against expected stock show waste and missing stock in rupees, per item, with charts. Variance feeds a correction factor back into the predictions.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 📥 Billing import
+Upload the billing system's item-wise export (CSV or Excel `.xlsx`). Columns, date format and item names are guessed, and matches are remembered.
+
+</td>
+<td valign="top">
+
+### 📱 Responsive & accessible
+Designed for phone, tablet and desktop. Keyboard-friendly lightbox and menu, visible focus, alt text, WCAG AA contrast, and reduced-motion support.
+
+</td>
+<td valign="top">
+
+### 🛡️ Secure by default
+No forms, so no spam surface. Constant-time password check, signed HttpOnly session, rate-limited sign-in, CSP and HSTS headers.
+
+</td>
+</tr>
+</table>
+
+<br>
+
+## ✦ Screenshots
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/menu.jpg" alt="Menu page: the Wood-fired Pizza section with a large outlined 02, a pizza photo and dishes with dotted price leaders and size prices"></td>
+<td width="50%"><img src="docs/screenshots/gallery.jpg" alt="Gallery page: filter chips above a grid of interior, bar and food photos"></td>
+</tr>
+<tr>
+<td align="center"><sub><b>Menu</b> · sticky chips, filters, hover-to-preview photo</sub></td>
+<td align="center"><sub><b>Gallery</b> · filterable grid with a lightbox</sub></td>
+</tr>
+</table>
+
+<img src="docs/screenshots/talk-to-us.jpg" alt="'No forms. Just talk to us.' section with WhatsApp and Call buttons beside the opening hours" width="100%">
+<p align="center"><sub><b>Just talk to us</b> · call and WhatsApp instead of a booking form</sub></p>
+
+<br>
+
+<div align="center">
+<table>
+<tr>
+<td><img src="docs/screenshots/mobile-hero.jpg" alt="Mobile hero" width="240"></td>
+<td><img src="docs/screenshots/mobile-nav.jpg" alt="Mobile navigation open, with Call us and Chat on WhatsApp buttons" width="240"></td>
+<td><img src="docs/screenshots/mobile-menu.jpg" alt="Mobile menu with round dish thumbnails and Ask about this links" width="240"></td>
+</tr>
+<tr>
+<td align="center"><sub>Mobile hero</sub></td>
+<td align="center"><sub>Navigation</sub></td>
+<td align="center"><sub>Menu</sub></td>
+</tr>
+</table>
+</div>
+
+<details>
+<summary><b>View the "Plates we're known for" section</b></summary>
+<br>
+<img src="docs/screenshots/signature.jpg" alt="Chef's selection: five dishes (Ember Skewers, Margherita, Truffle Cacio e Pepe, Ember Steak Frites, Espresso Tiramisu) in an editorial photo grid with prices" width="100%">
+</details>
+
+<details>
+<summary><b>View the owner editor and inventory pages</b></summary>
+<br>
+<img src="docs/screenshots/admin.jpg" alt="Owner editor: the Small Plates section open, editing Ember Skewers with name, food type and description fields" width="100%">
+<p align="center"><sub><b>/admin</b> · menu editor</sub></p>
+<img src="docs/screenshots/inventory.jpg" alt="Stock dashboard: OUT, CRITICAL, LOW and OK counters, reorder alerts and a dish sold without a recipe" width="100%">
+<p align="center"><sub><b>/admin/inventory</b> · stock dashboard</sub></p>
+<img src="docs/screenshots/forecast.jpg" alt="Forecast & orders: today's suggested order grouped by supplier, with quantities, rupee estimates and Copy list buttons" width="100%">
+<p align="center"><sub><b>Forecast</b> · today's order by supplier</sub></p>
+<img src="docs/screenshots/variance.jpg" alt="Variance report: estimated ₹22,607 loss over 30 days and a bar chart of loss per ingredient" width="100%">
+<p align="center"><sub><b>Variance</b> · where the money goes</sub></p>
+</details>
+
+<br>
+
+## ✦ The whole system
+
+```mermaid
+flowchart TB
+    Guest(["Guest<br/>phone or laptop"])
+    Owner(["Owner / manager"])
+
+    subgraph Vercel["Vercel · Next.js 16"]
+        Pages["Public pages · static, prerendered<br/>home · menu · about · gallery · contact"]
+        Admin["/admin<br/>menu, contact & hours editor"]
+        Inv["/admin/inventory<br/>dashboard · forecast · count · import · variance"]
+        Actions["Server actions<br/>session check → validate → save"]
+        Calc["lib/inventory/calculations.ts<br/>usage · stock · forecast · variance"]
+    end
+
+    Store[("JSON store<br/>Upstash Redis on Vercel<br/>.data/*.json locally")]
+
+    Phone(["📞 Phone dialler"])
+    WA(["💬 WhatsApp chat<br/>hello message pre-filled"])
+
+    Guest -->|opens| Pages
+    Pages -->|tel: link| Phone
+    Pages -->|wa.me link| WA
+    Owner -->|password| Admin
+    Owner -->|same sign-in| Inv
+    Admin --> Actions
+    Inv --> Actions
+    Actions --> Store
+    Store -->|"'use cache' · tag site-content"| Pages
+    Store --> Calc
+    Calc --> Inv
+```
+
+The public site never takes a booking or stores anything about a guest. Contact happens in the phone's own dialler or in WhatsApp. Everything the owner changes is a JSON document in one store, and the public pages read it through Next.js's cache, which is refreshed with `updateTag` on every save.
+
+### The pages
 
 | Route | What's on it |
-|---|---|
-| `/` | Hero, dish marquee, story, chef's selection (from the live menu), quote band, sample reviews (demo only), "just talk to us" call/WhatsApp band with hours, gallery teaser |
-| `/menu` | Creative menu explorer (below) |
+|:--|:--|
+| `/` | Hero, dish marquee, story, chef's selection (from the live menu), quote band, sample reviews (demo only), "just talk to us" band with hours, gallery teaser |
+| `/menu` | Chef's picks rail and the menu explorer |
 | `/about` | Story, three pillars, "a day at the fire" timeline |
 | `/gallery` | Filterable masonry gallery with a keyboard-friendly lightbox |
-| `/contact` | Call / WhatsApp / email / Instagram cards, hours, address, Google Map, directions |
-| `/privacy-policy`, `/terms` | Written from what the site actually does (no forms, no tracking) |
-| `/admin` | Owner editor. Not linked anywhere and `noindex`. Protected by a password |
-| `/admin/inventory` | Inventory & stock alerts (below). Same password, separate pages |
+| `/contact` | Call / WhatsApp / email / Instagram cards, hours, address, map, directions |
+| `/privacy-policy` · `/terms` | Written from what the site actually does (no forms, no tracking) |
+| `/admin` | Owner editor. Not linked anywhere, `noindex`, password-protected |
+| `/admin/inventory` | Inventory & stock alerts. Same password, separate pages |
 
-### The menu page
+<details>
+<summary><b>Everything on the menu page</b></summary>
+<br>
 
 - **Chef's picks rail**: swipeable cards of the dishes the owner flagged.
 - **Sticky toolbar**: numbered section chips that highlight as you scroll, live search, and filters (Pure veg, Chef's picks, Spicy, Vegan, Gluten-free, Jain). A filter only appears if some dish matches it.
-- **Editorial sections**: a big outlined number and a sticky photo that **switches to whichever dish you hover**, next to the dishes with dotted price leaders.
-- **Indian veg / egg / non-veg marks**, size-based prices (e.g. 10″ / 12″), "Ask today's price", "Sold out today" and label pills.
-- **"Ask about this"**: opens WhatsApp with *"I'd like to ask about the {dish}"* already typed.
+- **Editorial sections**: a big outlined number and a sticky photo that switches to whichever dish you hover, next to the dishes with dotted price leaders.
+- **Indian veg / egg / non-veg marks**, size-based prices, "Ask today's price", "Sold out today" and label pills.
+- **"Ask about this"** opens WhatsApp with the dish name already typed.
 - Dishes without a photo get a typographic placeholder. On mobile, each row shows a round thumbnail.
 
-## The owner editor (`/admin`)
+</details>
 
-Sign in with `ADMIN_PASSWORD`. Then:
+<br>
 
-- **Menu tab**
-  - Add, rename, reorder or delete sections.
-  - Edit each dish: name, description, price (one price, sizes, or "ask"), food type, labels and photo. A photo can be a pasted link or picked from the built-in library.
-  - Mark a dish as Chef's pick (it appears on the home page and the picks rail), Sold out today, or Hidden.
-  - Duplicate a dish or move it to another section.
-  - **Restore** puts back anything deleted from the starting menu, in its original position.
-- **Contact & hours tab**: phone number, WhatsApp number, the WhatsApp hello message (with a *Test this link* button), address, map search, email, Instagram, opening hours, and an announcement bar shown on every page.
-- **Save** checks everything first. Errors name the exact place, e.g. *Breakfast → "Shakshuka" → price 1 must be a number above 0*.
-- Once saved, **guests see the change on their next page load**, because the cache is refreshed with `updateTag`.
-- **Discard** undoes unsaved changes. You also get a warning before leaving the page with unsaved changes.
+## ✦ The owner editor
+
+The owner signs in at `/admin` with `ADMIN_PASSWORD`. It isn't linked anywhere on the site and search engines are told not to index it.
+
+| Tab | What the owner can do |
+|:--|:--|
+| **Menu** | Add, rename, reorder or delete sections. Edit each dish: name, description, price (one price, sizes, or "ask"), food type, labels and photo (a pasted link or the built-in library). Mark it Chef's pick, Sold out today or Hidden. Duplicate a dish or move it to another section. |
+| **Contact & hours** | Phone, WhatsApp number, the WhatsApp hello message (with a *Test this link* button), address, map search, email, Instagram, opening hours, and an announcement bar shown on every page. |
+
+```mermaid
+flowchart LR
+    O(["Owner"]) -->|opens /admin| L{"Signed in?"}
+    L -->|no| P["Password<br/>ADMIN_PASSWORD"]
+    P -->|correct| E
+    L -->|yes| E["Menu · Contact & hours"]
+    E -->|Save| C["Server checks<br/>session · every field · no newer save"]
+    C -->|ok| S[("site-content<br/>Redis or .data file")]
+    S -->|updateTag| G(["Guests see it<br/>on their next page load"])
+    C -->|problem| M["Error names the exact place<br/>nothing overwritten"]
+```
+
+- **Save checks everything first.** Errors name the exact place, e.g. *Breakfast → "Shakshuka" → price 1 must be a number above 0*.
+- **Discard** undoes unsaved changes, and you're warned before leaving the page with unsaved changes.
+- **Restore** puts back anything deleted from the starting menu, in its original position.
 - If the menu was changed in another tab or on another device since you opened it, Save refuses rather than overwrite that change.
 
-## Inventory (`/admin/inventory`)
+<br>
 
-Shows which raw materials (milk, cheese, paneer…) are running low **without the chef logging every use**. Usage is *calculated* from dish sales × recipes. Open it from the **Inventory** button in the `/admin` header. It uses the same sign-in.
+## ✦ Inventory & stock alerts
+
+Shows which raw materials (milk, cheese, paneer…) are running low **without the chef logging every use**. Usage is *calculated* from dish sales × recipes. Open it from the **Inventory** button in the `/admin` header.
 
 | Page | What it does |
-|---|---|
-| **Dashboard** | Expected stock, average use per day, days left, reorder point and an OUT / CRITICAL / LOW / OK badge for every ingredient, problems first. Reorder alerts. Warns about dishes sold without a recipe and about days with no sales entered. Buttons to tonight's count, today's orders and the import. |
-| **Forecast** | Once there are 28 days of sales: what each dish will probably sell over the next 7 days, the ingredient need per day, when each ingredient runs out, and **Order today**: suggested quantities grouped by supplier, with a ₹ estimate and a **Copy list** button to paste into a message. Before that it shows "Not enough data yet" and how many days there are. |
-| **Ingredients** | Add, edit or delete: unit (g / ml / pcs), opening stock and date, safety stock, supplier lead time, "count it every evening". kg and L are converted. Deleting one that recipes or deliveries use asks first and lists them. |
+|:--|:--|
+| **Dashboard** | Expected stock, average use per day, days left, reorder point and an OUT / CRITICAL / LOW / OK badge for every ingredient, problems first. Reorder alerts, and warnings about dishes sold without a recipe and days with no sales entered. |
+| **Forecast** | After 28 days of sales: each dish's likely sales for the next 7 days, ingredient need per day, when each ingredient runs out, and **Order today**: quantities by supplier, a ₹ estimate and a **Copy list** button to paste into a message. |
+| **Ingredients** | Unit (g / ml / pcs, with kg and L converted), opening stock and date, safety stock, supplier lead time, "count it every evening". Deleting one that's in use asks first and lists where. |
 | **Recipes** | Pick a dish from the live menu and set how much of each ingredient one serving uses. Dishes without a recipe are flagged. |
-| **Daily count** | The closing count, built for a phone: every "count it every evening" item, each box pre-filled with tonight's expected stock (with the correction factor). Change only what differs, clear a box to skip an item. "Counted by" is remembered on the device. After saving, that day's variance is shown. Any earlier day can be opened with the arrows. |
-| **Sales** | Type in a day's servings per dish. Saving a day replaces that day's typed-in numbers, so it also fixes mistakes. The last 14 days are listed, with missing days marked. |
-| **Import** | Upload the billing system's item-wise sales export (CSV, or Excel `.xlsx`). Pick the heading row and the date / item / quantity columns (guessed for you) and the date format, then match each item name to a menu dish or mark it "not a dish" (charges, add-ons). Matches are remembered. Days that already have sales must be replaced or skipped, one by one or all at once. |
-| **Purchases** | Record supplier deliveries (quantity, optional ₹ cost and supplier). |
-| **Variance** | The last 30 days of counts: estimated ₹ loss, a bar chart of loss per item, a day-by-day chart for the selected item (with a table view), and per item the total variance, % of usage, correction factor and average price. |
+| **Daily count** | The closing count, built for a phone. Each box is pre-filled with tonight's expected stock, so staff change only what differs. "Counted by" is remembered on the device, and the day's variance shows after saving. |
+| **Sales** | Type in a day's servings per dish. Saving a day replaces that day's typed-in numbers, so it also fixes mistakes. Missing days are marked. |
+| **Import** | Upload the billing system's item-wise export (CSV or `.xlsx`). Pick the heading row, columns and date format (all guessed), match item names to dishes or mark them "not a dish". Days that already have sales are replaced or skipped. |
+| **Purchases** | Supplier deliveries: quantity, optional ₹ cost and supplier. |
+| **Variance** | The last 30 days of counts: estimated ₹ loss, a loss-per-item bar chart, a day-by-day chart (with a table view), and per item the variance, % of usage, correction factor and average price. |
 
-**The maths** (all in `lib/inventory/calculations.ts`, unit-tested):
+```mermaid
+flowchart LR
+    Bill["Billing export<br/>CSV / .xlsx"] -->|Import| Sales[("Sales<br/>servings per dish per day")]
+    Typed["Typed-in sales"] --> Sales
+    Sales --> Usage["Usage<br/>servings × recipe"]
+    Recipes[("Recipes")] --> Usage
+    Usage --> Stock["Expected stock"]
+    Deliveries[("Purchases")] --> Stock
+    Counts[("Evening counts")] --> Stock
+    Counts --> Var["Variance · ₹ loss<br/>correction factor"]
+    Var -.->|× usage| Stock
+    Stock --> Dash["Dashboard<br/>status · days left · alerts"]
+    Sales --> Fc["Forecast<br/>last 4 same weekdays"]
+    Fc --> Order["Order today<br/>by supplier"]
+    Stock --> Order
+```
 
-- usage = Σ servings sold × quantity per serving
-- expected stock = last count (or opening stock) + deliveries since − usage since
-- avg per day = usage over the last 14 days of sales (fewer if less data)
-- reorder point = avg per day × lead time + safety stock
-- status: OUT ≤ 0, CRITICAL ≤ safety stock, LOW ≤ reorder point
-- days left = expected stock ÷ avg per day ("—" when nothing is used)
-- variance = expected closing stock (without the correction) − counted stock; variance % = variance ÷ the usage since the previous count × 100. Positive means less on the shelf than the sales explain.
-- correction factor = 1 + the average variance % of the last 14 counts ÷ 100, kept between 1.0 and 1.5. Expected stock, average use and the count pre-fill multiply usage by it. The variance itself never does.
-- ₹ loss = variance × the average price paid per g / ml / pc over the last 90 days of deliveries with a cost.
+<details>
+<summary><b>The maths</b> (all in <code>lib/inventory/calculations.ts</code>, unit-tested)</summary>
+<br>
 
-**The forecast** (same module):
+| Quantity | Formula |
+|:--|:--|
+| Usage | Σ servings sold × quantity per serving |
+| Expected stock | last count (or opening stock) + deliveries since − usage since |
+| Avg per day | usage over the last 14 days of sales (fewer if less data) |
+| Reorder point | avg per day × lead time + safety stock |
+| Status | OUT ≤ 0 · CRITICAL ≤ safety stock · LOW ≤ reorder point |
+| Days left | expected stock ÷ avg per day ("—" when nothing is used) |
+| Variance | expected closing stock (without the correction) − counted stock. Positive means less on the shelf than the sales explain |
+| Variance % | variance ÷ usage since the previous count × 100 |
+| Correction factor | 1 + average variance % of the last 14 counts ÷ 100, kept between 1.0 and 1.5. Expected stock, average use and the count pre-fill multiply usage by it; the variance itself never does |
+| ₹ loss | variance × average price paid per g / ml / pc over the last 90 days of deliveries with a cost |
 
-- dish forecast for a day = the average servings on the last 4 same weekdays that have sales (a day the dish wasn't sold counts as 0; a weekday never open gives 0)
-- ingredient need = forecast servings × recipe × correction factor. Ingredients are never forecast directly.
-- stock tonight = expected stock − the forecast for days whose sales aren't entered yet (usually just today)
-- suggested order = max(0, need over the lead time (from tomorrow) + safety stock − stock tonight), with stock below zero counted as 0. Shown rounded up to a whole piece or the next 10 / 100 g or ml.
+The variance log is rebuilt from the data after every change (a count, an import, a recipe edit…), so a count saved before that day's sales arrived is corrected once they do.
 
-The variance log is worked out again from the data after every change (a count, an import, a recipe edit…), so a count saved before that day's sales arrived is corrected once they do.
+</details>
 
-**Try it:** on an empty inventory the dashboard offers **Load sample data**: an 8-week simulation of the café, generated for the current date (`lib/inventory/seed.ts`). It has:
+<details>
+<summary><b>The forecast</b></summary>
+<br>
 
-- 32 ingredients with pack sizes and ₹ prices from made-up local suppliers (Sabarmati Dairy Supply, Coastline Meats & Seafood, Highland Ridge Coffee Roasters, Greenleaf Fresh Produce…).
-- Recipes for 32 of the 33 dishes. The Ember Thali has none, on purpose, to show the warning.
-- Busier weekends and paydays, and a breakfast and coffee rush.
-- Deliveries ordered when stock runs low, a few late ones, and dishes taken off for the evening when stock ran out.
-- Evening counts of the 13 costly or perishable items, with a few evenings missed and realistic waste.
+| Quantity | Formula |
+|:--|:--|
+| Dish forecast for a day | average servings on the last 4 same weekdays that have sales (a day the dish wasn't sold counts as 0; a weekday never open gives 0) |
+| Ingredient need | forecast servings × recipe × correction factor. Ingredients are never forecast directly |
+| Stock tonight | expected stock − the forecast for days whose sales aren't entered yet (usually just today) |
+| Suggested order | max(0, need over the lead time from tomorrow + safety stock − stock tonight), with stock below zero counted as 0. Rounded up to a whole piece or the next 10 / 100 g or ml |
 
-The last 2 days of sales are left out. Get them from **Import → Sample billing export (CSV)**: it is laid out like a real billing export, with title lines, DD/MM/YYYY dates, sizes as separate items, packing and delivery charges, add-ons and a Grand Total line. Importing it is the full import exercise. **Start over** (bottom of the dashboard, type `DELETE`) removes all inventory data. The menu is not touched.
+</details>
 
-**How a change flows:** form (client component) → server action in `app/admin/inventory/actions.ts` (checks the session, validates with `lib/inventory/validate.ts`) → `lib/inventory/store.ts` saves that one collection → the variance log is rebuilt → the page refreshes → the page reads the data and runs `buildInventoryReport()` / `countSheet()` / `varianceReport()`.
+<details>
+<summary><b>How a save and an import flow through the code</b></summary>
+<br>
 
-**How an import flows:** the file is read in the browser (`lib/inventory/import.ts` for CSV, `lib/inventory/xlsx.ts` for Excel, no library: the browser's own unzip and XML parser) → rows → the owner's column, date-format and name choices → totals per day per dish. Only those totals, the replace/skip choices and the matches to remember go to the `importSales` action. It checks them all again, refuses if a day already has sales and no choice was made for it (another device may have added them meanwhile), then saves. Imported sales have the source `csv`. Replacing a day removes its sales from every source, typed-in ones included, so a day can't be counted twice.
+**A save:** form (client component) → server action in `app/admin/inventory/actions.ts` (checks the session, validates with `lib/inventory/validate.ts`) → `lib/inventory/store.ts` saves that one collection → the variance log is rebuilt → the page refreshes and runs `buildInventoryReport()` / `countSheet()` / `varianceReport()`.
 
-**Storage:** one JSON document per collection (`inventory-ingredients`, `-recipes`, `-sales`, `-purchases`, `-counts`, `-variance`, `-aliases`), in the same place as the menu (Upstash Redis, or `.data/inventory-*.json` locally). A save only rewrites its own collection. Quantities are stored in g / ml / pcs at full precision. They are shown to 1 decimal place. Dates are IST days.
+**An import:** the file is read in the browser, with no library (`lib/inventory/import.ts` for CSV, `lib/inventory/xlsx.ts` for Excel using the browser's own unzip and XML parser) → rows → the owner's column, date-format and name choices → totals per day per dish. Only those totals, the replace/skip choices and the matches to remember go to the `importSales` action. It checks them all again, and refuses if a day already has sales and no choice was made for it (another device may have added them meanwhile). Replacing a day removes its sales from every source, typed-in ones included, so a day can't be counted twice.
 
+**Storage:** one JSON document per collection (`inventory-ingredients`, `-recipes`, `-sales`, `-purchases`, `-counts`, `-variance`, `-aliases`). A save only rewrites its own collection. Quantities are stored in g / ml / pcs at full precision and shown to 1 decimal place. Dates are IST days.
 
-**Security**
+</details>
 
-- The password is compared in constant time.
-- The session is an HttpOnly, SameSite=Strict cookie scoped to `/admin`, signed with an HMAC keyed from the password, so changing the password signs everyone out. Sessions last 12 hours.
-- Sign-in is limited to 5 failed attempts per IP per 15 minutes.
-- Every save re-checks the session on the server, and the server validates everything again. The same applies to every inventory page and action (`lib/admin-guard.ts`).
+> [!TIP]
+> **Try it with sample data.** On an empty inventory the dashboard offers **Load sample data**: an 8-week simulation of the restaurant, generated for the current date (`lib/inventory/seed.ts`). It has 32 ingredients with ₹ prices from made-up local suppliers, recipes for 32 of 33 dishes (the Ember Thali has none, on purpose, to show the warning), busier weekends and paydays, late deliveries, sold-out evenings, and evening counts with realistic waste. The last 2 days are left out: get them from **Import → Sample billing export (CSV)**, laid out like a real billing export with title lines, DD/MM/YYYY dates, packing charges and a Grand Total line. **Start over** (bottom of the dashboard, type `DELETE`) removes all inventory data and leaves the menu alone.
 
-**Storage:** JSON documents (the menu is one; inventory has one per collection), via `lib/json-store.ts`. The first available of these is used:
+<br>
+
+## ✦ Quick start
+
+```powershell
+npm install
+copy .env.example .env.local   # then set ADMIN_PASSWORD (10+ characters)
+npm run dev                    # → http://localhost:3000, editor at /admin
+```
+
+| Command | Description |
+|:--|:--|
+| `npm run dev` | Start the development server |
+| `npm run build` · `npm start` | Production build · serve it |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint (Next.js rules) |
+| `npm test` | 101 unit tests (Vitest) |
+| `npm run check` | Typecheck, lint and tests together: run before pushing |
+
+> Requires **Node.js 20.9+** (CI uses Node 22). Every push runs typecheck, lint, tests and a build on GitHub Actions (`.github/workflows/ci.yml`).
+
+### Environment variables
+
+| Variable | Required | Description |
+|:--|:--:|:--|
+| `ADMIN_PASSWORD` | ✅ for `/admin` | 10+ characters. Changing it signs everyone out |
+| `UPSTASH_REDIS_REST_URL` · `_TOKEN` | ✅ on Vercel | Where owner edits are stored. Vercel's `KV_REST_API_URL` / `_TOKEN` names work too |
+| `SITE_CONTENT_STORE` | — | `file` or `redis`, to force one |
+| `NEXT_PUBLIC_SITE_URL` | — | Used for the sitemap and social share links. Vercel's production domain is used if empty |
+
+> [!IMPORTANT]
+> `.env.local` is git-ignored. Never commit real credentials. Environment changes on Vercel need a **redeploy**.
+
+<details>
+<summary><b>Where data is stored</b></summary>
+<br>
+
+JSON documents via `lib/json-store.ts`: the menu and contact details are one, inventory has one per collection. The first available store is used:
 
 1. **Upstash Redis**, when `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are set (or Vercel's `KV_REST_API_*` names).
 2. **Local files**, `.data/site-content.json` and `.data/inventory-*.json`, on any host with a writable disk.
 
 `data/menu.ts` and `data/site.ts` hold the starting content and are the fallback if storage can't be read.
 
-## Run it locally
+</details>
 
-Requires Node 20.9 or later.
+<br>
 
-```powershell
-npm install
-copy .env.example .env.local   # then set ADMIN_PASSWORD (10+ characters)
-npm run dev                    # http://localhost:3000, editor at /admin
-```
-
-Useful scripts: `npm run check` (typecheck, lint and tests), `npm test`, `npm run build`.
-
-## Deploy (Vercel)
+## ✦ Deploying to Vercel
 
 1. Push the repo to GitHub. When you connect Vercel, give it access to **only this repository**.
 2. Import the project in Vercel.
-3. **Storage → Create → Upstash Redis** (free tier) and connect it to the project. This adds the `KV_REST_API_*` variables automatically. Vercel's disk is read-only, so the editor needs this.
-4. **Settings → Environment Variables**: add `ADMIN_PASSWORD`. `NEXT_PUBLIC_SITE_URL` is optional; Vercel's production domain is used if it's empty.
+3. **Storage → Create → Upstash Redis** (free tier) and connect it to the project. This adds the `KV_REST_API_*` variables. Vercel's disk is read-only, so the editor needs this.
+4. **Settings → Environment Variables**: add `ADMIN_PASSWORD`.
 5. Redeploy, open `/admin`, and set the real phone and WhatsApp numbers.
 
-| Variable | Required | Public? | Notes |
-|---|---|---|---|
-| `ADMIN_PASSWORD` | for `/admin` | secret | 10+ characters. Changing it signs everyone out |
-| `UPSTASH_REDIS_REST_URL` / `_TOKEN` (or `KV_REST_API_URL` / `_TOKEN`) | on Vercel | secret | Where owner edits are stored |
-| `SITE_CONTENT_STORE` | no | — | `file` or `redis`, to force one |
-| `NEXT_PUBLIC_SITE_URL` | no | public | Used for the sitemap and social share links |
+> [!NOTE]
+> **Phone and WhatsApp start empty.** Their buttons stay hidden until a number is set at `/admin`, so a fresh demo never dials a stranger.
 
-Environment changes need a **redeploy**.
+<br>
 
-## Reusing it for a real client
+## ✦ Reusing it for a real client
 
-1. Edit `data/site.ts`: name, tagline, city, hero, and set `demo.enabled: false`. That removes the demo banner and the sample reviews, and lets search engines index the site.
-2. Edit `data/menu.ts`, or let the owner build the menu at `/admin`.
-3. Swap the photos in `data/photos.ts` for the client's own, put them in `public/images/` and use `/images/…` paths.
-4. Brand colours and fonts live in `app/globals.css` (`@theme`) and `app/layout.tsx`.
-5. Change the brand name in `components/icons.tsx` (logo), `SiteHeader.tsx`, `Footer.tsx` and `app/opengraph-image.tsx`.
-6. Review the legal pages with the client.
+| What | Where |
+|:--|:--|
+| Name, tagline, city, hero | [`data/site.ts`](data/site.ts) |
+| Turn off demo mode (banner, sample reviews, `noindex`) | [`data/site.ts`](data/site.ts) → `demo.enabled: false` |
+| Menu | **`/admin`**, or [`data/menu.ts`](data/menu.ts) as the starting menu |
+| Photos | [`data/photos.ts`](data/photos.ts). Put the client's own in `public/images/` and use `/images/…` paths |
+| Colours and fonts | [`app/globals.css`](app/globals.css) → `@theme`, and [`app/layout.tsx`](app/layout.tsx) |
+| Logo and brand name | `components/icons.tsx`, `SiteHeader.tsx`, `Footer.tsx`, `app/opengraph-image.tsx` |
+| Legal pages | `/privacy-policy`, `/terms`: review them with the client |
 
-## Decisions
+<details>
+<summary><b>Design system</b></summary>
 
-- **Next.js 16 (App Router, Cache Components) + Tailwind 4 + TypeScript.** Public pages are static and prerendered. Saved content is read through `'use cache'` with the tag `site-content`, which is refreshed on save. Runtime dependencies: `next`, `react`, `lucide-react`, `server-only`.
-- **No forms, so no email service and no spam surface.** Contact happens by phone and WhatsApp, as requested. The privacy policy says exactly that.
-- **Phone and WhatsApp start empty.** Their buttons stay hidden until a number is set at `/admin`, so a demo never dials a stranger.
-- **Design:** dark and warm, "fire-lit". Fraunces for display type, Manrope for body text, an ember accent (#EC7A43), square-ish buttons, editorial asymmetric layouts. All text colours pass WCAG AA on the dark background. Motion is subtle and turned off under `prefers-reduced-motion`.
-- **Photos** come from Unsplash and are served through `next/image` (AVIF/WebP). Each one was checked by eye so the dish names match the pictures. Photo links pasted at `/admin` from other hosts are shown unoptimised rather than breaking.
-- **The Google Map** is a keyless embed restyled dark with CSS filters. It's labelled as an approximate demo location.
-- **Gujarat is a dry state**, so the drinks list is coffee and zero-proof coolers.
+<br>
 
-## Testing done
+| Token | Hex | Use |
+|:--|:--|:--|
+| Ink | `#0E0C0A` | Page background |
+| Coal | `#16120F` | Alternate sections |
+| Char | `#211B16` | Raised surfaces |
+| Line | `#3A2F26` | Hairlines and borders |
+| Cream | `#F4ECE1` | Main text |
+| Muted | `#B6A796` | Secondary text |
+| Ember | `#EC7A43` | Accent text, focus rings, lines |
+| Ember deep | `#B9461A` | Button fill (white text 5.3 : 1) |
+| Olive · Chili · Egg | `#A5B872` · `#E0564F` · `#E5B84B` | Veg · non-veg · egg marks |
 
-- 24 unit tests (Vitest) cover content validation, ids, restore, phone and WhatsApp links, the session cookie, password change and lockout.
-- 38 inventory tests (`tests/inventory-calculations.test.ts`) cover the brief's worked example (cheese: 3,200 g usage, 6,800 g closing, 600 g / 18.75 % variance, 4,700 g reorder point), counts and missing count days, negative stock, dishes without recipes, the correction-factor clamp and window, units, validation, IST dates and the sample data.
-- 27 Phase 2 tests (`tests/inventory-phase2.test.ts`) cover:
-  - CSV quoting, BOM and delimiters; heading-row and column guessing; the four date formats; name matching and remembered matches
-  - bad-row reporting, sizes added together, returns, ignored lines and future dates; Excel cell and date helpers
-  - the import and count validation
-  - the variance log (the cheese example spread over days), the count pre-fill, ₹ cost and the variance report
-  - end to end: the sample billing export run through guessing, matching and totalling gives exactly the simulated sales, and passes the server's validation.
-- 12 Phase 3 tests (`tests/inventory-forecast.test.ts`) cover:
-  - the day-of-week average (last 4 same weekdays, a dish not sold counts as 0, days with no sales skipped, a closed weekday)
-  - ingredient need through recipes and the correction factor; the brief's formula on the cheese numbers (3,200 g need + 1,500 g safety − 6,800 g → 0; − 4,000 g → 700 g)
-  - "not enough data" at 27 days and on at 28; tonight's missing sales filled in; stock below zero; longer lead times
-  - order rounding and kg / L display; and the sample café: weekends busier than midweek, orders suggested.
-- Typecheck and lint are clean. The production build passes, with every public page static.
-- Checked in a browser on desktop and at 375 px:
-  - every page, with no console errors
-  - mobile navigation (focus trap, Esc to close)
-  - menu filters, search and the section highlight
-  - hover preview
-  - admin wrong-password rejection, sign-in and validation errors
-  - adding a section and a dish, editing a price, a sold-out toggle and contact numbers, each showing on the public site immediately (tested in both dev and `next start`)
-  - `tel:` and `wa.me` links
-  - the map, in Chrome
-- Production headers checked: CSP, HSTS, X-Frame-Options, and `noindex` + `no-store` on `/admin`.
-- Inventory Phase 2, on `next start` with a throwaway password:
-  - The sample data loaded.
-  - An Excel copy of the sample export imported. Real date cells were read and the Grand Total line was skipped: 538 lines, 4 names marked "not a dish", 663 servings.
-  - The CSV of the same days: remembered matches were reused, DD/MM/YYYY was guessed, and both days were flagged. "Skip all" imports nothing. "Replace all" replaced them with no double counting (checked in the saved file).
-  - A closing count saved on a phone-sized screen: pre-filled values, a changed box highlighted, the name remembered, and the day's variance shown.
-  - The variance report and charts, desktop and 375 px, no horizontal scrolling.
-  - The sample export needs a sign-in (401 without one). No console errors.
-- Inventory Phase 3, on `next start` with the sample data:
-  - The Forecast page, desktop and 375 px: the order list by supplier, the 7-day need and dish tables, no horizontal scrolling of the page.
-  - The copied order text, and the dashboard's "Order today" button. No console errors.
-  - The "Not enough data yet" screen is covered by tests only.
-- **Not tested:** a real Vercel deployment with Upstash, opening the call and WhatsApp links on a real phone, and an export from a specific billing product. The import was tested with the sample export's layout and an `.xlsx` written by a script, not by Excel itself.
+**Type:** Fraunces (display) · Manrope (body), loaded with `next/font`.
+**Motion:** hero rise, slow image settle, dish marquee and scroll reveals, all turned off under `prefers-reduced-motion`. All text colours pass WCAG AA on the dark background.
 
-Photography: [Unsplash](https://unsplash.com) (Unsplash licence).
+</details>
+
+<br>
+
+## ✦ Project structure
+
+```
+app/
+├── (site)/                     Public pages: home · menu · about · gallery · contact · legal
+├── admin/                      /admin: sign-in + menu & contact editor (server actions)
+│   └── inventory/              dashboard · forecast · ingredients · recipes · count
+│                               sales · import · purchases · variance
+├── globals.css                 Design tokens (@theme) + component styles
+├── layout.tsx                  Fonts, metadata
+├── opengraph-image.tsx         Link-preview image
+└── sitemap.ts · robots.ts · icon.svg · not-found.tsx
+components/                     SiteHeader · Footer · ContactButtons · GalleryGrid
+                                Photo · Reveal · PageHero · menu/ · admin/
+data/
+├── menu.ts                     Starting menu (the owner's saved menu replaces it)
+├── photos.ts                   Photo library
+└── site.ts                     Business settings + demo switch
+lib/
+├── json-store.ts               Redis → local file
+├── content-store.ts            Cached menu & contact content
+├── site-content.ts             Checks everything saved from /admin
+├── admin-auth.ts               Password + signed session cookie
+├── admin-guard.ts              Session check for every admin page and action
+└── inventory/                  calculations · forecast · import · xlsx · seed
+                                store · validate · units · dates
+tests/                          Vitest: admin sign-in, content, inventory phases 1–3
+docs/screenshots/               Images used in this README
+```
+
+<br>
+
+## ✦ Security & privacy
+
+- **No forms, so no email service and no spam surface.** The privacy policy says exactly that.
+- The password is compared in constant time. The session is an HttpOnly, SameSite=Strict cookie scoped to `/admin`, signed with an HMAC keyed from the password, so changing the password signs everyone out. Sessions last 12 hours.
+- Sign-in is limited to 5 failed attempts per IP per 15 minutes.
+- Every save re-checks the session on the server and validates everything again. The same applies to every inventory page and action (`lib/admin-guard.ts`).
+- Security headers: Content-Security-Policy, HSTS and `X-Frame-Options`, plus `noindex` and `no-store` on `/admin`.
+- No analytics or tracking cookies.
+
+<br>
+
+## ✦ Testing
+
+<details>
+<summary><b>101 unit tests, and what was checked in a browser</b></summary>
+<br>
+
+| Suite | Tests | Covers |
+|:--|:--:|:--|
+| `admin-auth` · `site-content` | 24 | Content validation, ids, restore, phone and WhatsApp links, the session cookie, password change and lockout |
+| `inventory-calculations` | 38 | The worked cheese example (3,200 g usage, 6,800 g closing, 600 g / 18.75 % variance, 4,700 g reorder point), counts and missing days, negative stock, dishes without recipes, the correction-factor clamp, units, validation, IST dates and the sample data |
+| `inventory-phase2` | 27 | CSV quoting, BOM and delimiters; heading and column guessing; four date formats; name matching; bad rows, sizes, returns and future dates; Excel cells and dates; the variance log, count pre-fill and ₹ cost; end to end, the sample export imports to exactly the simulated sales |
+| `inventory-forecast` | 12 | The same-weekday average, ingredient need through recipes and the correction factor, the 27 / 28-day threshold, missing sales tonight, stock below zero, longer lead times, order rounding, and busier weekends in the sample café |
+
+**Checked in a browser** on desktop and at 375 px: every page with no console errors; mobile navigation (focus trap, Esc to close); menu filters, search, section highlight and hover preview; admin wrong password, sign-in and validation errors; edits to sections, dishes, prices, sold-out and contact numbers showing on the public site immediately (in `next dev` and `next start`); `tel:` and `wa.me` links; the map. The import with an Excel file and a CSV (remembered matches, "Skip all" and "Replace all" with no double counting), a closing count on a phone-sized screen, the variance report and the forecast, with no horizontal scrolling.
+
+**Not tested:** a real Vercel deployment with Upstash, the call and WhatsApp links on a real phone, and an export from a specific billing product. The import was tested with the sample export's layout and an `.xlsx` written by a script, not by Excel itself.
+
+</details>
+
+<br>
+
+## ✦ Credits
+
+Photography from [Unsplash](https://unsplash.com), used under the Unsplash License; each photo was checked by eye so the dish names match. Replace it with the restaurant's own photos for a real client.
+Icons by [Lucide](https://lucide.dev) · Fonts from [Google Fonts](https://fonts.google.com). Gujarat is a dry state, so the drinks list is coffee and zero-proof coolers.
+
+<br>
+
+<div align="center">
+
+**OLIVE & EMBER**
+<br>
+<sub>One fire. Two kitchens.</sub>
+<br><br>
+<sub>A concept website with sample content · © 2026</sub>
+
+</div>
